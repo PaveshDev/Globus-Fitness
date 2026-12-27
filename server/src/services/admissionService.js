@@ -4,15 +4,51 @@ import { httpError } from '../utils/index.js'
 import { isUuid } from '../validators/index.js'
 
 export async function admissionStatus(userId, client = db) {
-  const where = { userId, planId: 'admission', status: 'PAID', sandbox: env.payhere.sandbox }
-  const select = { id: true, paidAt: true, admissionApproval: { select: { notifiedAt: true } } }
-  const approved = await client.payment.findFirst({ where: { ...where, admissionApproval: { isNot: null } }, select })
-  const paid = approved || await client.payment.findFirst({ where, select, orderBy: { paidAt: 'desc' } })
+  const where = { userId, planId: 'admission', sandbox: env.payhere.sandbox }
+  const select = { id: true, status: true, paidAt: true, billingAddress: true, admissionApproval: { select: { notifiedAt: true } } }
+  
+  const approved = await client.payment.findFirst({ where: { ...where, status: 'PAID', admissionApproval: { isNot: null } }, select })
+  if (approved) {
+    return {
+      status: 'APPROVED',
+      paymentId: approved.id,
+      paidAt: approved.paidAt,
+      notifiedAt: approved.admissionApproval?.notifiedAt || null,
+      slipUrl: approved.billingAddress?.startsWith('/api/uploads') ? approved.billingAddress : null,
+      sandbox: env.payhere.sandbox,
+    }
+  }
+
+  const paid = await client.payment.findFirst({ where: { ...where, status: 'PAID' }, select, orderBy: { paidAt: 'desc' } })
+  if (paid) {
+    return {
+      status: 'AWAITING_ADMIN',
+      paymentId: paid.id,
+      paidAt: paid.paidAt,
+      notifiedAt: null,
+      slipUrl: paid.billingAddress?.startsWith('/api/uploads') ? paid.billingAddress : null,
+      sandbox: env.payhere.sandbox,
+    }
+  }
+
+  const pending = await client.payment.findFirst({ where: { ...where, status: 'PENDING' }, select, orderBy: { createdAt: 'desc' } })
+  if (pending) {
+    return {
+      status: 'AWAITING_VERIFICATION',
+      paymentId: pending.id,
+      paidAt: null,
+      notifiedAt: null,
+      slipUrl: pending.billingAddress?.startsWith('/api/uploads') ? pending.billingAddress : null,
+      sandbox: env.payhere.sandbox,
+    }
+  }
+
   return {
-    status: approved ? 'APPROVED' : paid ? 'AWAITING_ADMIN' : 'PAYMENT_REQUIRED',
-    paymentId: paid?.id || null,
-    paidAt: paid?.paidAt || null,
-    notifiedAt: paid?.admissionApproval?.notifiedAt || null,
+    status: 'PAYMENT_REQUIRED',
+    paymentId: null,
+    paidAt: null,
+    notifiedAt: null,
+    slipUrl: null,
     sandbox: env.payhere.sandbox,
   }
 }
@@ -20,10 +56,14 @@ export async function admissionStatus(userId, client = db) {
 export async function enforceAdmission(userId, planId, client = db) {
   const admission = await admissionStatus(userId, client)
   if (planId === 'admission' && admission.status !== 'PAYMENT_REQUIRED') {
-    throw httpError(409, 'Your admission is already paid. Please wait for the admin confirmation instead of paying again.')
+    throw httpError(409, admission.status === 'AWAITING_VERIFICATION'
+      ? 'Your payment slip has already been submitted and is awaiting admin verification.'
+      : 'Your admission is already paid. Please wait for the admin confirmation instead of paying again.')
   }
   if (planId !== 'admission' && admission.status !== 'APPROVED') {
-    throw httpError(403, admission.status === 'AWAITING_ADMIN'
+    throw httpError(403, admission.status === 'AWAITING_VERIFICATION'
+      ? 'Your admission payment slip is awaiting admin verification. Membership plans will unlock once approved.'
+      : admission.status === 'AWAITING_ADMIN'
       ? 'Your admission is paid. Membership payments unlock after the admin sends your WhatsApp confirmation.'
       : 'Pay your admission fee first. Membership payments unlock after the admin sends your WhatsApp confirmation.')
   }
@@ -40,9 +80,20 @@ export async function confirmAdmissionNotification(paymentId, adminId, notified)
   if (!isUuid(paymentId) || notified !== true) throw httpError(400, 'Confirm that you sent the WhatsApp notification before unlocking membership payments.')
   return serializable(async (tx) => {
     const payment = await tx.payment.findUnique({ where: { id: paymentId } })
-    if (!payment || payment.planId !== 'admission' || payment.status !== 'PAID' || payment.sandbox !== env.payhere.sandbox) {
-      throw httpError(409, 'Only a successfully paid admission in the current payment environment can be approved.')
+    if (!payment || payment.planId !== 'admission' || payment.sandbox !== env.payhere.sandbox) {
+      throw httpError(409, 'Admission payment not found in the current environment.')
     }
+    
+    // If pending slip, mark it as PAID now
+    if (payment.status === 'PENDING') {
+      await tx.payment.update({
+        where: { id: paymentId },
+        data: { status: 'PAID', paidAt: new Date() },
+      })
+    } else if (payment.status !== 'PAID') {
+      throw httpError(409, 'Only a pending or paid admission can be approved.')
+    }
+
     return tx.admissionApproval.upsert({
       where: { paymentId }, create: { paymentId, notifiedById: adminId }, update: {},
       select: { paymentId: true, notifiedAt: true },
@@ -52,11 +103,12 @@ export async function confirmAdmissionNotification(paymentId, adminId, notified)
 
 export async function listAdmissions(requestedPage = '1') {
   const page = Math.max(1, Math.min(10000, Number.parseInt(requestedPage, 10) || 1))
-  const where = { planId: 'admission', status: 'PAID', sandbox: env.payhere.sandbox }
+  const where = { planId: 'admission', status: { in: ['PAID', 'PENDING'] }, sandbox: env.payhere.sandbox }
   const [admissions, total] = await db.$transaction([
-    db.payment.findMany({ where, orderBy: [{ paidAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 20, take: 20,
-      select: { id: true, amountMinor: true, sandbox: true, paidAt: true,
-        user: { select: { name: true, phone: true } },
+    db.payment.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * 20, take: 20,
+      select: { id: true, status: true, amountMinor: true, sandbox: true, paidAt: true, createdAt: true,
+        billingAddress: true, billingCity: true, provider: true,
+        user: { select: { id: true, name: true, phone: true } },
         admissionApproval: { select: { notifiedAt: true, notifiedBy: { select: { name: true } } } },
       },
     }),

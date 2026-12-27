@@ -12,6 +12,9 @@ try {
 
 const server = app.listen(env.port, () => {
   console.info(`Globus Fitness API: http://localhost:${env.port}`)
+  if (!env.production) {
+    console.info(`Globus Fitness Website: ${env.clientOrigin}`)
+  }
 })
 
 server.on('error', (error) => {

@@ -19,7 +19,7 @@ const app = express()
 app.disable('x-powered-by')
 app.use(cors({ origin: env.clientOrigin, credentials: true }))
 app.use(security)
-app.use(express.json({ limit: '100kb' }))
+app.use(express.json({ limit: '15mb' }))
 
 // Keep liveness separate so database outages do not cause restart loops.
 app.get('/api/health', (_req, res) => {

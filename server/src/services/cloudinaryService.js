@@ -28,6 +28,38 @@ export async function verifyCloudinaryOriginal(url, cloudName, sha256, size) {
   if (bytes.length !== size || checksum(bytes) !== sha256) throw new Error('Cloudinary original does not match the local file. Existing database image was preserved.')
 }
 
+// Upload a payment slip (image or PDF) to Cloudinary under globus-fitness/slips/
+// Uses resource_type=auto so Cloudinary handles both images and raw PDF files.
+export async function uploadSlip({ filename, data, mimeType, config }) {
+  if (!/^[a-z0-9_-]+$/i.test(config.cloudName) || !config.apiKey || !config.apiSecret) {
+    throw new Error('Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET on the server.')
+  }
+  const sha256 = checksum(data)
+  const slug = filename.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const publicId = `globus-fitness/slips/${slug}-${sha256.slice(0, 12)}`
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const parameters = { overwrite: 'false', public_id: publicId, timestamp }
+  const signature = uploadSignature(parameters, config.apiSecret)
+  const form = new FormData()
+  for (const [key, value] of Object.entries(parameters)) form.append(key, value)
+  form.append('api_key', config.apiKey)
+  form.append('signature', signature)
+  form.append('file', new Blob([data], { type: mimeType }), filename)
+  // /auto/upload lets Cloudinary detect image vs raw (PDF) automatically
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/auto/upload`, {
+    method: 'POST', body: form, signal: AbortSignal.timeout(60_000), redirect: 'error',
+  })
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    const message = String(error.error?.message || '')
+    const reason = /unknown api key|invalid api key/i.test(message) ? 'API key not recognized' :
+      /invalid signature/i.test(message) ? 'signature rejected; check the API secret' : 'check server credentials'
+    throw new Error(`Cloudinary slip upload failed (HTTP ${response.status}; ${reason}).`)
+  }
+  const result = await response.json()
+  return { cloudUrl: result.secure_url, publicId: result.public_id }
+}
+
 export async function uploadOriginal({ filename, data, mimeType, config }) {
   if (!/^[a-z0-9_-]+$/i.test(config.cloudName) || !config.apiKey || !config.apiSecret) {
     throw new Error('Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET on the server.')

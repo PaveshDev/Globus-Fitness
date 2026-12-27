@@ -1,140 +1,75 @@
-import { useEffect, useState, useCallback, useRef } from 'react'
-import { gymSlides } from '../../data/gym.js'
-import useReducedMotion from '../../hooks/useReducedMotion.js'
+import { useEffect, useRef, useState } from 'react'
+import { gymSlides, photoUrl } from '../../data/gym.js'
 import GymImage from '../common/GymImage.jsx'
 import Icon from '../common/Icon.jsx'
 
-const SLIDE_INTERVAL = 4000 // 4 seconds per slide
+const count = gymSlides.length
+const slideIntervalMs = 3000
+const number = (value) => String(value).padStart(2, '0')
 
 export default function GymSlideshow() {
   const [active, setActive] = useState(0)
-  const [slideProgressKey, setSlideProgressKey] = useState(0)
-  const reducedMotion = useReducedMotion()
-  const timerRef = useRef(null)
+  const [visible, setVisible] = useState(!document.hidden)
+  const touch = useRef(null)
 
-  const nextSlide = useCallback(() => {
-    setActive((curr) => (curr + 1) % gymSlides.length)
-    setSlideProgressKey((k) => k + 1)
-  }, [])
-
-  const prevSlide = useCallback(() => {
-    setActive((curr) => (curr - 1 + gymSlides.length) % gymSlides.length)
-    setSlideProgressKey((k) => k + 1)
-  }, [])
-
-  const selectSlide = useCallback((index) => {
-    setActive((index + gymSlides.length) % gymSlides.length)
-    setSlideProgressKey((k) => k + 1)
-  }, [])
-
-  // Continuous live slideshow timer
   useEffect(() => {
-    if (reducedMotion) return
+    const update = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange', update)
+    return () => document.removeEventListener('visibilitychange', update)
+  }, [])
 
-    timerRef.current = window.setInterval(() => {
-      if (!document.hidden) {
-        nextSlide()
-      }
-    }, SLIDE_INTERVAL)
+  useEffect(() => {
+    if (!visible) return
+    const timer = window.setTimeout(() => setActive((active + 1) % count), slideIntervalMs)
+    return () => window.clearTimeout(timer)
+  }, [active, visible])
 
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current)
-    }
-  }, [active, nextSlide, reducedMotion])
+  function select(index) {
+    setActive((index + count) % count)
+  }
 
   return (
-    <section
-      className="gym-slideshow"
-      aria-label="Inside Globus Fitness"
-      aria-roledescription="carousel"
-      onKeyDown={(event) => {
-        if (event.key === 'ArrowRight') {
-          event.preventDefault()
-          nextSlide()
-        }
-        if (event.key === 'ArrowLeft') {
-          event.preventDefault()
-          prevSlide()
-        }
+    <section className="gym-slideshow" aria-label="Globus Fitness gallery" aria-roledescription="carousel"
+      style={{ '--slide-time': slideIntervalMs + 'ms' }} data-paused={!visible}
+      onKeyDown={event => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+        event.preventDefault()
+        select(active + (event.key === 'ArrowLeft' ? -1 : 1))
+      }}
+      onTouchStart={event => { touch.current = event.touches.length === 1 ? event.touches[0] : null }}
+      onTouchEnd={event => {
+        if (!touch.current) return
+        const dx = event.changedTouches[0].clientX - touch.current.clientX
+        const dy = event.changedTouches[0].clientY - touch.current.clientY
+        touch.current = null
+        if (Math.abs(dx) > Math.max(45, Math.abs(dy))) select(active + (dx < 0 ? 1 : -1))
       }}
     >
       <div className="slide-images">
         {gymSlides.map((slide, index) => (
-          <div
-            key={slide.src}
-            className={`slide ${index === active ? 'is-active' : ''}`}
-            aria-hidden={index !== active}
-            role="group"
-            aria-roledescription="slide"
-            aria-label={`${index + 1} of ${gymSlides.length}`}
-          >
-            <GymImage
-              src={slide.src}
-              alt={slide.alt}
-              width="1280"
-              height="960"
-              fetchPriority={index === 0 ? 'high' : 'auto'}
-            />
+          <div key={slide.src} className="slide" aria-hidden={index !== active}>
+            <GymImage src={photoUrl(slide.src, 1440)} alt={slide.alt}
+              srcSet={`${photoUrl(slide.src, 800)} 800w, ${photoUrl(slide.src, 1440)} 1440w`}
+              sizes="(max-width: 760px) 800px, 100vw"
+              fetchPriority={index === 0 ? 'high' : 'low'} />
           </div>
         ))}
-        <div className="slide-overlay" aria-hidden="true" />
-        <span className="photo-label">
-          <span className="live-pulse-dot" aria-hidden="true" />
-          LIVE &bull; INSIDE OUR GYM
+      </div>
+      <div className="container gallery-bar">
+        <a href="#contact" className="hours-link"><Icon name="time" />Open daily <strong>6 AM – 10 PM</strong></a>
+        <span className="gallery-caption" aria-live="off">
+          <span key={active}>{gymSlides[active].label}</span>
+          {number(active + 1)} / {number(count)}
         </span>
-      </div>
-      <div className="slideshow-bottom">
-        <div className="slide-caption" aria-live="polite" aria-atomic="true">
-          <span key={`lbl-${active}`} className="slide-caption-label">{gymSlides[active].label}</span>
-          <p key={`ttl-${active}`} className="slide-caption-title">{gymSlides[active].title}</p>
+        <div className="gallery-position">
+          {gymSlides.map((slide, index) => (
+            <button key={slide.src} aria-label={`Show photo ${index + 1}: ${slide.label}`}
+              aria-pressed={index === active} onClick={() => select(index)}>
+              <img src={photoUrl(slide.src, 160)} alt="" fetchPriority="low" />
+            </button>
+          ))}
         </div>
-        <div className="slide-controls">
-          <button
-            type="button"
-            className="icon-button"
-            onClick={prevSlide}
-            aria-label="Previous gym photo"
-          >
-            <Icon name="left" />
-          </button>
-          <span className="slide-count" aria-hidden="true">
-            {String(active + 1).padStart(2, '0')} <span>/ {String(gymSlides.length).padStart(2, '0')}</span>
-          </span>
-          <button
-            type="button"
-            className="icon-button"
-            onClick={nextSlide}
-            aria-label="Next gym photo"
-          >
-            <Icon name="right" />
-          </button>
-        </div>
-      </div>
-      <div className="slide-indicators" aria-label="Choose a gym photo">
-        {gymSlides.map((slide, index) => (
-          <button
-            key={slide.src}
-            type="button"
-            className={`indicator-btn ${index === active ? 'is-active' : ''}`}
-            onClick={() => selectSlide(index)}
-            aria-label={`Show gym photo ${index + 1}: ${slide.title}`}
-            aria-pressed={index === active}
-          >
-            <span className="indicator-track">
-              {index === active && !reducedMotion ? (
-                <span
-                  key={slideProgressKey}
-                  className="indicator-fill"
-                  style={{ animationDuration: `${SLIDE_INTERVAL}ms` }}
-                />
-              ) : (
-                <span className={`indicator-static ${index === active ? 'is-current' : ''}`} />
-              )}
-            </span>
-          </button>
-        ))}
       </div>
     </section>
   )
 }
-

@@ -1,8 +1,13 @@
 import imageManifest from './imageManifest.json'
+import clubPhotos from './clubPhotos.json'
 
-// Generated from verified file uploads. Public CDN URLs contain no API credentials.
-const image = (filename) => imageManifest[filename]
-const logo = image('Gym Logo.jpeg')
+// Keep the edited set separate from the original manifest rebuilt by syncImages.
+export function photoUrl(src, width) {
+  return src.replace('/upload/', `/upload/c_limit,f_auto,q_auto,w_${width}/`)
+}
+
+const image = (filename) => clubPhotos[filename]
+const logo = imageManifest['Gym Logo.jpeg']
 const interiorOne = image('Overall Gym Setup.jpeg')
 const interiorTwo = image('Overall Gym setup 2.jpeg')
 const armMachine = image('Gym Equipment 1.jpeg')
@@ -14,9 +19,15 @@ const bench = image('Gym Equipment 6.jpeg')
 const legPress = image('Gym Equipment 7.jpeg')
 const stabilityBall = image('Cardio Equipment 1.jpeg')
 const exerciseBike = image('Cardio Equipment 2.jpeg')
-const jersey = image('Gym Jersey.jpeg')
+const jersey = imageManifest['Gym Jersey.jpeg']
 
-export const gymImages = { logo, jersey }
+export const gymImages = { logo, jersey, interiorTwo: photoUrl(interiorTwo, 1280) }
+const videoDelivery = 'https://res.cloudinary.com/qluvn7mv/video/upload'
+const workoutAsset = 'v1798343328/workout_video'
+export const workoutVideo = {
+  mp4: `${videoDelivery}/ac_none,vc_h264,q_auto,w_720/${workoutAsset}.mp4`,
+  webm: `${videoDelivery}/ac_none,vc_vp9,q_auto,w_720/${workoutAsset}.webm`,
+}
 
 export const jerseyProduct = {
   name: 'Globus Fitness Club jersey',
@@ -38,10 +49,11 @@ export const jerseyProduct = {
 }
 
 export const gymSlides = [
-  { src: interiorOne, alt: 'Strength machines and benches inside Globus Fitness', title: 'A space to put in the work', label: 'The training floor' },
-  { src: interiorTwo, alt: 'Cable station, free weights and mirrors at Globus Fitness', title: 'Find your training rhythm', label: 'Inside Globus' },
-  { src: cableMachine, alt: 'Dual cable crossover machine on the gym floor', title: 'Every session starts here', label: 'Strength training' },
-  { src: legPress, alt: 'Plate-loaded leg press with strength equipment in the background', title: 'Build from the ground up', label: 'Lower-body training' },
+  { src: interiorOne, alt: 'Strength machines and benches inside Globus Fitness', label: 'Training floor' },
+  { src: cableMachine, alt: 'Dual cable crossover machine on the gym floor', label: 'Cable crossover' },
+  { src: interiorTwo, alt: 'Cable station, free weights and mirrors at Globus Fitness', label: 'Free weights' },
+  { src: legPress, alt: 'Plate-loaded leg press with strength equipment in the background', label: 'Leg press' },
+  { src: exerciseBike, alt: 'Exercise bike at Globus Fitness', label: 'Cardio' },
 ]
 
 export const equipment = [

@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
+    clearScreen: false,
     plugins: [react(), tailwindcss()],
     server: {
       port: 5173,

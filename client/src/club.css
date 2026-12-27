@@ -1,0 +1,427 @@
+@font-face {
+  font-family: Anton;
+  src: url('./assets/Anton.ttf') format('truetype');
+  font-display: swap;
+}
+
+:root {
+  --club-black: #080909;
+  --club-panel: #121313;
+  --club-gold: #ffc54b;
+  --club-text: #f8f8f5;
+  --club-muted: #bcbdbf;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --quick: 160ms var(--ease-out);
+  --enter: 250ms var(--ease-out);
+}
+
+.site-header, .site-footer, .mobile-nav:not([hidden]), .menu-toggle {
+  background: var(--club-black);
+}
+.site-header { transition: none; }
+.header-inner { min-height: 76px; }
+.brand img, .brand:hover img {
+  width: 52px;
+  height: 52px;
+  border: none;
+  box-shadow: none;
+  transition: transform var(--quick);
+}
+.brand-subtitle, .section .eyebrow, .membership-note a, .club-location .icon,
+.hero h1 span, .equipment-category, .location-icon { color: var(--club-gold); }
+.desktop-nav a, .desktop-nav .nav-contact, .login-link {
+  background: none;
+  color: #ddd;
+  border: none;
+  margin: 0;
+  padding: 12px 0;
+  font-weight: 600;
+  transition: color var(--quick);
+}
+.desktop-actions { gap: 26px; }
+.desktop-nav a:hover, .desktop-nav .nav-contact:hover, .login-link:hover, .mobile-nav > a:hover {
+  color: var(--club-gold);
+  background: none;
+  text-shadow: none;
+  box-shadow: none;
+}
+:is(.site-header,.hero,.section,.auth-page) .button {
+  font-weight: 800;
+  border-radius: 5px;
+  transition: transform var(--quick), background-color var(--quick), border-color var(--quick);
+  box-shadow: none;
+}
+:is(.site-header,.hero,.section,.auth-page) .button-primary {
+  background: var(--club-gold);
+  border-color: transparent;
+  color: var(--club-black);
+  box-shadow: none;
+}
+:is(.site-header,.hero,.section,.auth-page) .button-primary:hover:not(:disabled) {
+  background: #ffdb68;
+  border-color: transparent;
+  box-shadow: none;
+}
+:is(.site-header,.hero,.section) .button-outline {
+  background: #090a0b55;
+  border-color: #ffffff75;
+  backdrop-filter: none;
+}
+:is(.site-header,.hero,.section) .button-outline:hover {
+  border-color: white;
+  background: #ffffff20;
+  box-shadow: none;
+}
+:is(.site-header,.hero,.section) :focus-visible { outline: 3px solid white; outline-offset: 3px; }
+@font-face {
+  font-family: Marker;
+  src: url('./assets/Marker.ttf') format('truetype');
+  font-display: swap;
+}
+.hero {
+  background: #090807;
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(590px, 79svh, 885px);
+  color: var(--club-text);
+}
+.hero-copy {
+  margin-block: auto;
+  padding-block: 64px 42px;
+  pointer-events: none;
+}
+.hero-copy a { pointer-events: auto; }
+.club-location, .hours-link, .tour-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.club-location { text-transform: uppercase; font-size: 11px; letter-spacing: .16em; }
+.club-location .icon, .hours-link .icon { color: var(--club-gold); width: 18px; }
+.hero h1, .section h2 {
+  font: 400 clamp(38px,4vw,56px)/1.08 Anton, Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .005em;
+}
+.hero h1 {
+  font-size: clamp(78px, 9.2vw, 142px);
+  line-height: 1;
+  margin: 28px 0 34px;
+  width: fit-content;
+}
+.hero h1 span {
+  display: block;
+  font: 400 .7em/1.1 Marker, cursive;
+  letter-spacing: -.045em;
+  text-transform: none;
+  transform: rotate(-5deg);
+  margin: -.14em 0 0 .05em;
+}
+.hero-description { max-width: min(425px,43vw); color: #e1e1df; line-height: 1.7; }
+.hero-actions { display: flex; gap: 30px; margin-top: 30px; }
+.hero-actions .button { min-height: 52px; }
+.tour-link .icon { transform: rotate(90deg); width: 17px; transition: transform var(--quick); }
+.tour-link:hover .icon { transform: translateY(4px) rotate(90deg); }
+.tour-link:hover, .hours-link:hover { color: var(--club-gold); }
+.gym-slideshow { padding-bottom: 26px; }
+.slide-images, .slide, .slide-images::after { position: absolute; inset: 0; }
+.slide-images { z-index: -1; overflow: hidden; }
+.slide { opacity: 0; transition: opacity 620ms ease-in-out; }
+.slide[aria-hidden=false] { opacity: 1; }
+.slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 55%; }
+.slide-images { filter: saturate(.78) contrast(1.06); }
+.slide-images::after {
+  content: "";
+  background: linear-gradient(90deg, #090909f5, #090909c9 28%, #09090922 72%),
+              linear-gradient(0deg, #090909fa, transparent 36%, transparent 80%, #09090966);
+}
+.image-fallback { display: grid; place-items: center; min-height: 100%; color: var(--club-muted); }
+.gallery-bar, .gallery-position { display: flex; align-items: center; gap: 10px; }
+.hours-link { margin-right: auto; font-size: 13px; color: #dedbd7; }
+.hours-link strong { color: white; }
+.gallery-caption { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 10px; }
+.gallery-caption span { margin-right: 20px; display: inline-block; color: var(--club-text); }
+.gallery-position button {
+  width: clamp(55px,5.5vw,84px);
+  height: clamp(44px,3.7vw,58px);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+  background: #171513;
+  outline: 1px solid #ffffff44;
+  transition: transform var(--quick);
+}
+.gallery-position img { width: 100%; height: 100%; object-fit: cover; opacity: .58; transition: opacity var(--enter); }
+.gallery-position button[aria-pressed=true] { outline: 2px solid var(--club-gold); }
+.gallery-position button:is([aria-pressed=true],:hover) img { opacity: 1; }
+.gallery-position button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero h1 { animation: club-enter var(--enter) both; }
+  .hero h1 span { animation: ink 620ms var(--ease-out) 160ms both; }
+  .hero-actions { animation: club-enter var(--enter) 180ms backwards; }
+  .gallery-caption span { animation: club-enter var(--enter); }
+  .slide img { transition: transform 650ms linear; }
+  .slide[aria-hidden=false] img { transform: scale(1.035); transition-duration: var(--slide-time); }
+  [data-paused=false] .gallery-position button[aria-pressed=true]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: var(--club-gold);
+    transform-origin: left;
+    animation: elapsed var(--slide-time) linear both;
+  }
+  [data-paused=true] .slide img { transition-duration: 0s; transform: none; }
+}
+@keyframes ink { from { clip-path: inset(0 100% 0 -10%); } to { clip-path: inset(-20%); } }
+@keyframes elapsed { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 760px) {
+  .hero { min-height: clamp(610px,82svh,790px); }
+  .hero-copy { margin-bottom: 0; padding-block: 218px 22px; }
+  .hero h1 { font-size: clamp(60px,17.5vw,94px); margin: 14px 0 22px; }
+  .hero-description { font-size: 14px; max-width: 375px; }
+  .hero-actions { gap: 18px; margin-top: 20px; }
+  .hero-actions .button, .mobile-auth .button, .tour-link { font-size: 12px; gap: 6px; }
+  .hero-actions .button, .mobile-auth .button { padding: 10px 14px; min-height: 46px; }
+  .club-location { font-size: 10px; }
+  .slide-images { bottom: 20%; }
+  .slide-images::after { background: linear-gradient(0deg,#090807 0%,#090807ed 22%,#09080777 62%,#09080712); }
+  .gallery-bar, .gallery-position { gap: 7px; }
+  .gallery-caption { display: none; }
+  .gallery-position { flex: 1; min-width: 0; max-width: 400px; }
+  .gallery-position button { flex: 1; min-width: 0; width: auto; }
+  .gallery-bar { flex-wrap: wrap; }
+  .gym-slideshow { padding-bottom: 18px; }
+  .hours-link { width: 100%; margin-bottom: 12px; font-size: 12px; }
+}
+@media (max-width: 360px) {
+  .hero-actions { gap: 12px; }
+  .hero-actions .icon { display: none; }
+  .hero-actions .button { padding-inline: 10px; }
+}
+.plans-grid { display: grid; }
+.plan-card p, .membership-note, .club-admission p {
+  color: var(--club-muted);
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.section { background: var(--club-black); }
+.membership-section, .contact-section, .location-card {
+  background: var(--club-panel);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Keep the film behind the lower sections, bounded by the equipment and footer. */
+.workout-area {
+  isolation: isolate;
+  position: relative;
+  background: var(--club-black);
+}
+.workout-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  margin-bottom: -100vh;
+  margin-bottom: -100dvh;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--club-black);
+}
+.workout-stage video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+@media (min-aspect-ratio: 3/4) {
+  .workout-stage video {
+    position: absolute;
+    left: clamp(50%, calc(100% - 40dvh), 68%);
+    transform: translateX(-50%);
+    width: min(100%, 80dvh);
+    object-position: center 42%;
+    mask-image: linear-gradient(90deg, transparent, black 23%, black 77%, transparent);
+  }
+}
+.workout-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #070808dc, #07080826 72%),
+              linear-gradient(0deg, #070808cb, #07080826 64%, #07080830);
+}
+.workout-area .section { background: transparent; }
+.workout-area .club-admission { background: linear-gradient(90deg,#090a0bda 35%,#090a0b55 80%); }
+.workout-area .plan-card, .workout-area .location-card { background: #090a0be6; }
+.workout-area :is(.jersey-order-grid p,.contact-subtitle,.membership-note,.club-admission p) { color: #dedede; }
+.workout-area .jersey-order-grid {
+  background: #090a0ba6;
+  padding: clamp(16px,3vw,36px);
+  border-radius: 6px;
+}
+@media (max-width: 760px) {
+  .workout-stage::after { background: linear-gradient(180deg, #06070733, #060707b0 60%); }
+  .workout-area .membership-section { padding-top: clamp(166px, 25svh, 230px); }
+  .workout-area .club-admission { background: #090a0bc9; }
+}
+.equipment-card, .equipment-photo, .equipment-filters button, .location-card, .jersey-preview,
+.location-map-wrapper, .location-icon { border-radius: 6px; }
+.equipment-section { color: var(--club-text); border-top: 1px solid #ffffff17; }
+.equipment-section h2, .equipment-copy h3 { color: inherit; }
+.equipment-filters { margin: 0; gap: 6px; }
+.equipment-filters button {
+  min-height: 44px;
+  padding-inline: 16px;
+  color: var(--club-muted);
+  border-color: #ffffff33;
+  background: transparent;
+  transition: background-color var(--quick), color var(--quick);
+}
+.equipment-filters button:hover { color: white; border-color: #ffffff80; background: #ffffff0d; }
+.equipment-filters button[aria-pressed=true] {
+  background: var(--club-gold);
+  color: var(--club-black);
+  border-color: transparent;
+  box-shadow: none;
+}
+.equipment-card, .equipment-card:hover {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  animation: reveal-equipment var(--enter) both;
+}
+.equipment-photo { display: block; position: relative; width: 100%; aspect-ratio: 4/3; border: 1px solid #ffffff18; cursor: zoom-in; }
+.equipment-photo span, .machine-preview button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #0c0b0add;
+  font-size: 24px;
+  color: white;
+  transition: background-color var(--quick), color var(--quick);
+}
+.equipment-photo:hover span, .machine-preview button:hover { background: var(--club-gold); color: #111; }
+.machine-preview { margin: auto; background: var(--club-black); border: 0; color: white; border-radius: 6px; }
+.machine-preview::backdrop { background: #000d; }
+.machine-preview[open] { animation: club-enter var(--enter); }
+.machine-preview img { width: auto; max-height: 75svh; max-width: 90vw; object-fit: contain; }
+.machine-preview figcaption { padding: 16px; font-weight: 700; }
+body:has(.machine-preview[open]) { overflow: hidden; }
+.equipment-photo img { transition: transform var(--enter); filter: saturate(.8); }
+.equipment-copy { padding: 16px 0 0; }
+.equipment-copy h3 { margin-top: 3px; font-size: 22px; }
+.equipment-category, .location-icon { border: none; background: none; padding: 0; }
+.equipment-copy p { color: var(--club-muted); }
+.section-heading > p, .contact-subtitle, .location-sub { color: var(--club-muted); }
+.club-admission, .plan-card { padding: 28px; background: var(--club-black); border: 1px solid #ffffff26; border-radius: 6px; }
+.club-admission {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+  border-left: 4px solid var(--club-gold);
+  padding-block: 46px;
+}
+.club-admission p { max-width: 620px; font-size: 15px; }
+.club-admission .button { flex-shrink: 0; }
+.membership-section h3 { font-weight: 700; font-size: 22px; }
+.club-admission h3 span { display: inline-block; color: var(--club-gold); }
+.renewal-title { margin-block: 36px 18px; }
+.plans-grid { grid-template-columns: repeat(4,1fr); gap: 16px; }
+.plan-card h4 { font-weight: 700; color: var(--club-gold); }
+.plan-card .plan-price { color: white; font-size: 26px; font-weight: 800; }
+.plan-card .button { width: 100%; margin-top: 20px; }
+.membership-note { margin-top: 24px; }
+.location-icon, .jersey-preview:hover, .location-map-wrapper { box-shadow: none; }
+.location-label, .size-measuring-guide dt, .jersey-size-guide summary, .size-chart-notice strong,
+.size-chart-label.is-provisional, .jersey-preview:hover .jersey-image-caption { color: var(--club-gold); }
+.location-card, .jersey-preview:hover, .size-chart-label.is-provisional, .size-unit-toggle,
+.location-map-wrapper, .map-badge { border-color: #ffffff30; background: var(--club-black); }
+.jersey-image-caption, .jersey-preview:hover .jersey-image-caption,
+.size-chart-table thead th, .size-chart-table tbody tr:nth-child(even) { background: var(--club-panel); }
+.size-unit-toggle button[aria-pressed=true], .map-badge-dot { background: var(--club-gold); box-shadow: none; }
+.section .button:disabled { opacity: .55; cursor: not-allowed; }
+.jersey-order .jersey-order-note, .size-chart-table small { color: var(--club-muted); }
+
+#main-content:has(> .auth-page) {
+  background: linear-gradient(90deg,#080909e8,#0809098a),var(--club-interior) center / cover;
+}
+.auth-page .auth-shell {
+  background: none;
+  border: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.auth-page .auth-form {
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--club-panel);
+}
+.auth-page .auth-copy h1 {
+  font: 400 clamp(38px,4vw,58px)/1.12 Anton, Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .01em;
+}
+.auth-page .auth-copy p, .auth-page .auth-footer { color: #ddd; }
+.auth-page .auth-copy .eyebrow, .auth-page .auth-footer a { color: var(--club-gold); }
+.auth-page input { background: var(--club-black); border-radius: 5px; min-width: 0; }
+.auth-page input:focus { border-color: var(--club-gold); box-shadow: 0 0 0 2px #ffc54b44; }
+.auth-page input[aria-invalid=true] { border-color: #ef4444; }
+.auth-page .button:disabled { opacity: .65; cursor: wait; }
+
+@media (max-width: 1080px) {
+  .gallery-caption span { display: none; }
+  .mobile-nav:not([hidden]) { position: absolute; width: 100%; overflow-y: auto; max-height: calc(100dvh - 76px); }
+  .plans-grid { grid-template-columns: repeat(2,1fr); }
+  .equipment-section .section-heading { display: grid; gap: 20px; }
+}
+@media (max-width: 760px) {
+  .header-inner { min-height: 68px; }
+  .auth-page .auth-shell { padding: 0; gap: 24px; grid-template-columns: minmax(0,1fr); }
+  .brand img { width: 44px; height: 44px; }
+  .club-admission { flex-direction: column; align-items: stretch; padding: 20px; }
+  .club-admission h3 span { display: block; }
+  .equipment-grid { grid-template-columns: 1fr; }
+  .equipment-filters { display: grid; grid-template-columns: repeat(2,1fr); }
+  .equipment-filters button { padding-inline: 6px; }
+  .plan-card { padding: 16px 10px; }
+  .plan-card .plan-price { font-size: clamp(17px,4.8vw,24px); }
+  .plan-card .button { padding-inline: 6px; }
+  .plan-card p { font-size: 11px; }
+  .location-actions .button { flex-basis: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-nav:not([hidden]) { animation: club-enter 180ms var(--ease-out); }
+  .button-primary .icon { transition: transform var(--quick); }
+  .button-primary:hover .icon { transform: translateX(3px); }
+  .plan-card { transition: border-color var(--quick); }
+  .plan-card:is(:hover,:focus-within) { border-color: var(--club-gold); }
+  @supports (animation-timeline: view()) {
+    .club-admission, .jersey-preview, .location-grid {
+      animation: unveil linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@keyframes unveil {
+  from { opacity: .35; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes club-enter {
+  from { opacity: 0; transform: translateY(8px); }
+}

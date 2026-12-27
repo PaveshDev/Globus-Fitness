@@ -8,7 +8,7 @@ export default function PublicLayout() {
   const previousPath = useRef(pathname)
 
   useEffect(() => {
-    const titles = { '/': 'Globus Fitness | Show up. Get stronger.', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness' }
+    const titles = { '/': 'Globus Fitness | Stronger every day', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness' }
     document.title = titles[pathname] || (pathname.startsWith('/member') || pathname === '/admin' ? 'My account | Globus Fitness' : 'Page not found | Globus Fitness')
     if (!window.location.hash) window.scrollTo({ top: 0, behavior: 'instant' })
     if (previousPath.current !== pathname) {
@@ -33,7 +33,9 @@ export default function PublicLayout() {
     <>
       <a href="#main-content" className="skip-link">Skip to content</a>
       <Navbar key={pathname} />
-      <main id="main-content" tabIndex="-1"><Outlet /></main>
+      <main id="main-content" tabIndex="-1" style={{ '--club-interior': `url("${gymImages.interiorTwo}")` }}>
+        <Outlet />
+      </main>
       <footer className="site-footer">
         <div className="container footer-inner">
           <Link to="/" className="brand" aria-label="Globus Fitness home" onClick={handleFooterBrandClick}><img src={gymImages.logo} alt="Globus Fitness Club Logo" width="50" height="50" /><span>GLOBUS<span className="brand-subtitle">FITNESS CLUB</span></span></Link>
