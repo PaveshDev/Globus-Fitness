@@ -1,3 +1,4 @@
+import { startWorker } from './agents/worker.js'
 import app from './app.js'
 import { env } from './config/env.js'
 import { db } from './config/database.js'
@@ -22,7 +23,9 @@ server.on('error', (error) => {
   process.exit(1)
 })
 
+const stopWorker=startWorker()
 function shutdown() {
+  stopWorker()
   server.close(async () => { await db.$disconnect(); process.exit(0) })
   setTimeout(() => process.exit(1), 10_000).unref()
 }

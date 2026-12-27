@@ -8,6 +8,25 @@ import { db } from '../../src/config/database.js'
 import { env } from '../../src/config/env.js'
 
 test('Neon API integration with disposable accounts and simulated gateway notifications', async (t) => {
+  const database=new URL(env.databaseUrl)
+  if(process.env.NODE_ENV==='test' && database.hostname==='127.0.0.1' && database.pathname==='/globus_agents_test'){
+    // Exercise the redirect and checksum contract without contacting the CDN.
+    const manifest=JSON.parse(await readFile(new URL('../../../client/src/data/imageManifest.json',import.meta.url),'utf8'))
+    const images=new Map()
+    for(const [filename,cloudUrl] of Object.entries(manifest)){
+      const bytes=await readFile(new URL('../../../Image/'+encodeURIComponent(filename),import.meta.url))
+      images.set(cloudUrl,bytes)
+      await db.mediaAsset.upsert({where:{filename},update:{},create:{filename,cloudUrl,
+        cloudName:new URL(cloudUrl).pathname.split('/')[1],cloudAssetId:randomUUID(),
+        mimeType:'image/jpeg',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}})
+    }
+    const original=globalThis.fetch
+    t.mock.method(globalThis,'fetch',async(url,opts)=>{
+      if(String(url).startsWith('http://127.0.0.1:'))return original(url,opts)
+      if(!images.has(url))throw Error('Unexpected external request')
+      return opts?.headers?.['If-None-Match']==='fixture'?new Response(null,{status:304}):new Response(images.get(url),{headers:{etag:'fixture'}})
+    })
+  }
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const base = `http://127.0.0.1:${server.address().port}/api`

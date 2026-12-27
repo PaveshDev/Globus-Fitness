@@ -1,3 +1,4 @@
+import { registered } from '../agents/supervisor.js'
 import jwt from 'jsonwebtoken'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
@@ -19,7 +20,11 @@ async function startSession(user, res) {
 export async function register(body, res) {
   const { password, ...data } = registration(body)
   const passwordHash = await hashPassword(password)
-  const user = await db.user.create({ data: { ...data, passwordHash }, select: userSelect })
+  const user = await db.$transaction(async tx => {
+    const created = await tx.user.create({ data: { ...data, passwordHash }, select: userSelect })
+    await registered(tx,created.id,body.whatsappConsent === true)
+    return created
+  })
   await startSession(user, res)
   return user
 }

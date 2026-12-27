@@ -1,0 +1,93 @@
+import { env } from '../config/env.js'
+import { z } from 'zod'
+
+const flag = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((v) => v === 'true')
+const number = (max, fallback) => z.coerce.number().int().min(1).max(max).default(fallback)
+const config = z.object({
+  APP_TIMEZONE: z.literal('Asia/Colombo').default('Asia/Colombo'),
+  AI_PROVIDER: z.literal('groq').default('groq'),
+  AI_ENABLED: flag,
+  GROQ_FREE_PLAN_CONFIRMED: flag,
+  AI_ALLOW_REAL_RECEIPTS: flag,
+  AI_PRIVACY_REVIEWED: flag,
+  AI_CONTEXT_LIMIT: number(8, 4),
+  AI_RETENTION_DAYS: number(90, 7),
+  AI_DAILY_REQUESTS: number(100, 80),
+  AI_DAILY_TOKENS: number(200000, 150000),
+  AI_TIMEOUT_MS: number(30000, 12000),
+  GROQ_TEXT_MODEL: z.string().default('openai/gpt-oss-20b'),
+  GROQ_REASONING_MODEL: z.string().default('openai/gpt-oss-120b'),
+  GROQ_VISION_MODEL: z.string().default('qwen/qwen3.8-27b'),
+  WHATSAPP_MODE: z.enum(['test', 'live']).default('test'),
+  WHATSAPP_ENABLED: flag,
+  WHATSAPP_LIVE_SEND_ENABLED: flag,
+  WHATSAPP_TEMPLATES_ENABLED: flag,
+  ENABLE_BACKGROUND_WORKERS: flag,
+  ENABLE_DESTRUCTIVE_CLEANUP: flag,
+  CLEANUP_DRY_RUN: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  PLAN_DURATION: z.enum(['calendar', 'fixed']).default('calendar'),
+  BILLING_CONFIRMED: flag,
+  INITIAL_START: z.enum(['approval', 'payment', 'registration']).default('approval'),
+})
+export const cfg = config.parse(process.env)
+export const sandbox = env.payhere.sandbox
+export const models = {
+  text: cfg.GROQ_TEXT_MODEL,
+  reasoning: cfg.GROQ_REASONING_MODEL,
+  vision: cfg.GROQ_VISION_MODEL,
+}
+export const recipients = (process.env.WHATSAPP_TEST_RECIPIENTS || '')
+  .split(',')
+  .map((v) => v.trim())
+  .filter((v) => /^94\d{9}$/.test(v))
+export const bank =
+  process.env.BANK_ACCOUNT_NUMBER?.trim() &&
+  process.env.BANK_NAME?.trim() &&
+  process.env.BANK_ACCOUNT_NAME?.trim()
+    ? {
+        bankName: process.env.BANK_NAME.trim(),
+        accountName: process.env.BANK_ACCOUNT_NAME.trim(),
+        accountNumber: process.env.BANK_ACCOUNT_NUMBER.trim(),
+        branch: process.env.BANK_BRANCH?.trim() || '',
+        accountType: process.env.BANK_ACCOUNT_TYPE?.trim() || '',
+      }
+    : null
+export const bankText = bank
+  ? [bank.bankName, 'Account holder ' + bank.accountName, 'Account number ' + bank.accountNumber, bank.branch, bank.accountType].filter(Boolean).join(' · ')
+  : 'Contact the gym for verified bank instructions.'
+function requireKeys(...keys) {
+  for (const key of keys) if (!process.env[key]?.trim()) throw Error('Missing ' + key)
+}
+if (Object.values(models).some((id) => !id.trim())) throw Error('Missing model ID')
+if (cfg.AI_ENABLED) {
+  requireKeys('GROQ_API_KEY')
+  if (!cfg.GROQ_FREE_PLAN_CONFIRMED) throw Error('Verify a free-only Groq organization before enabling AI')
+}
+if (cfg.AI_ALLOW_REAL_RECEIPTS && !cfg.AI_PRIVACY_REVIEWED)
+  throw Error('Receipt processing requires privacy review')
+if (cfg.WHATSAPP_ENABLED) {
+  requireKeys(
+    ...[
+      'ACCESS_TOKEN',
+      'PHONE_NUMBER_ID',
+      'BUSINESS_ACCOUNT_ID',
+      'APP_SECRET',
+      'VERIFY_TOKEN',
+      'GRAPH_API_VERSION',
+    ].map((k) => 'WHATSAPP_' + k),
+  )
+  if (
+    !/^v\d+\.\d+$/.test(process.env.WHATSAPP_GRAPH_API_VERSION) ||
+    !/^\d+$/.test(process.env.WHATSAPP_PHONE_NUMBER_ID)
+  )
+    throw Error('Invalid Meta configuration')
+  if (cfg.WHATSAPP_MODE === 'test' && !recipients.length) throw Error('Missing test allowlist')
+  if (cfg.WHATSAPP_MODE === 'live' && (!env.production || sandbox || !bank || !cfg.BILLING_CONFIRMED))
+    throw Error('Live messaging requires production billing and verified bank configuration')
+}

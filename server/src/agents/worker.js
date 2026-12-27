@@ -1,0 +1,244 @@
+import { db } from '../config/database.js'
+import { serializable } from '../services/admissionService.js'
+import { account, audit, dateText, day, enqueue, notify, period, guard } from './supervisor.js'
+import { cfg, sandbox, bankText } from './config.js'
+import { dispatch, incoming } from './concierge.js'
+import { extract } from './receipts.js'
+
+export const localDay = (date) => Math.floor((+date + 19800000) / day)
+export function dueForRenewal(expiry, now) {
+  return expiry > now && +now >= (localDay(expiry) - 3) * day + 9000000
+}
+export async function sweep(agent, now = new Date()) {
+  const before = (n) => new Date(+now - n * day)
+  const where =
+    agent === 2
+      ? {
+          registeredHere: true,
+          phase: 'REGISTERED_UNPAID',
+          proofAt: null,
+          user: { role: 'MEMBER', createdAt: { lt: before(3) }, payments: { none: {} } },
+        }
+      : agent === 6
+        ? { phase: 'PLAN_SELECTED_PENDING_PAYMENT', proofAt: null, selectedAt: { lt: before(7) } }
+        : { expiry: { gt: now, lte: before(-4) } }
+  const candidates = await db.agentMembership.findMany({
+    where: { sandbox, ...where },
+    select: { userId: true },
+  })
+  for (const { userId } of candidates)
+    await serializable(async (tx) => {
+      await guard(tx, agent)
+      const p = await tx.agentMembership.findFirst({
+        where: { userId, sandbox, ...where },
+        include: { user: { select: { phone: true } } },
+      })
+      if (!p) return
+      if (agent === 2) {
+        if (await tx.agentMembership.count({ where: { userId, sandbox: !sandbox } })) return
+        if (await tx.agentJob.count({ where: { userId, kind: 'incoming', state: { not: 'done' } } })) return
+        if (!cfg.ENABLE_DESTRUCTIVE_CLEANUP || cfg.CLEANUP_DRY_RUN) return audit(tx, 2, 'cleanup.dry-run')
+        if (p.optedAt && !p.stoppedAt)
+          await enqueue(tx, 1, 'send', 'expiry:' + userId, null, {
+            type: 'expiry',
+            phone: p.user.phone,
+            optedAt: p.optedAt.toISOString(),
+            inboundAt: p.inboundAt?.toISOString() || null,
+          })
+        await tx.agentJob.deleteMany({ where: { userId } })
+        await tx.agentEvent.deleteMany({ where: { subject: userId } })
+        await tx.user.delete({ where: { id: userId } })
+        await audit(tx, 2, 'registration.expired')
+      } else if (agent === 6) {
+        if (
+          await tx.payment.count({
+            where: { userId, sandbox, planId: p.selected, status: 'PAID', createdAt: { gte: p.selectedAt } },
+          })
+        )
+          return
+        await tx.agentMembership.update({ where: account(userId), data: { phase: 'PLAN_PAYMENT_OVERDUE' } })
+        await enqueue(tx, 6, 'human', userId + ':' + p.selectedAt.toISOString(), userId, {
+          reason: 'Priority · manager follow-up required',
+        })
+        await notify(tx, userId, 'overdue', userId + ':' + p.selectedAt.toISOString())
+        await audit(tx, 6, 'plan.overdue', userId)
+      } else if (
+        dueForRenewal(p.expiry, now) &&
+        p.phase !== 'SUSPICIOUS_REVIEW' &&
+        !(p.selected && p.proofAt)
+      ) {
+        const plan = await tx.plan.findFirst({
+          where: { id: p.selected || p.currentPlan, active: true, currency: 'LKR' },
+        })
+        if (!plan || (process.env.NODE_ENV === 'production' && !cfg.BILLING_CONFIRMED && plan.months > 1))
+          return
+        const { start, expiry } = period(now, p.expiry, plan.months)
+        const body =
+          'Renew ' +
+          plan.title +
+          ' by ' +
+          dateText(p.expiry) +
+          ' · LKR ' +
+          plan.amountMinor / 100 +
+          '. Next coverage ' +
+          dateText(start) +
+          ' – ' +
+          dateText(expiry) +
+          '. ' +
+          bankText
+        await enqueue(tx, 1, 'send', 'renewal:' + userId + ':' + p.expiry.toISOString(), userId, {
+          type: 'renewal',
+          body,
+          expiry: p.expiry.toISOString(),
+        })
+      }
+    })
+}
+export async function schedule(now = new Date()) {
+  await db.agentControl.upsert({
+    where: { agent: 0 },
+    create: { agent: 0, heartbeat: now },
+    update: { heartbeat: now },
+  })
+  for (const agent of [2, 6, 5]) {
+    const slot = agent === 5 ? Math.floor((+now - 9000000) / day) : Math.floor(+now / 3600000)
+    await enqueue(db, agent, 'sweep', agent + ':' + slot, null)
+  }
+  const old = new Date(+now - cfg.AI_RETENTION_DAYS * day)
+  await db.agentJob.updateMany({
+    where: {
+      sandbox,
+      kind: { in: ['incoming', 'send'] },
+      state: { in: ['pending', 'failed', 'uncertain'] },
+      created: { lt: old },
+    },
+    data: { state: 'expired', payload: {} },
+  })
+  await db.agentJob.deleteMany({ where: { sandbox, kind: 'context', created: { lt: old } } })
+  await db.agentJob.updateMany({
+    where: {
+      sandbox,
+      kind: { in: ['incoming', 'send', 'human'] },
+      created: { lt: old },
+      state: { notIn: ['running', 'pending'] },
+      userId: { not: null },
+    },
+    data: { payload: {}, userId: null },
+  })
+  await db.agentJob.updateMany({
+    where: { sandbox, kind: 'send', created: { lt: old }, userId: null },
+    data: { payload: {}, state: 'expired' },
+  })
+}
+async function run(job) {
+  switch (job.kind) {
+    case 'sweep':
+      return sweep(job.agent)
+    case 'incoming':
+      await incoming(job)
+      break
+    case 'extract':
+      return extract(job.payload.id)
+    case 'send':
+      return dispatch(job)
+    case 'status': {
+      const { remote, status } = job.payload
+      const previous = {
+        read: ['accepted', 'sent', 'delivered'],
+        delivered: ['accepted', 'sent'],
+        sent: ['accepted'],
+        failed: ['accepted', 'sent'],
+      }
+      const sent = await db.agentJob.findUnique({ where: { remote } })
+      if (!sent && job.attempts < 2) throw Error('Waiting for outbound ID')
+      await db.agentJob.updateMany({
+        where: { sandbox, remote, delivery: { in: previous[status] } },
+        data: { delivery: status },
+      })
+      break
+    }
+    case 'account':
+      await audit(db, 0, 'meta.account-update')
+      break
+  }
+}
+export async function processOne() {
+  const paused = (await db.agentControl.findMany({ where: { paused: true } })).map((a) => a.agent)
+  if (paused.includes(0)) return false
+  const now = new Date()
+  const excluded = ['context', 'human']
+  if (paused.includes(3) || paused.includes(4)) excluded.push('incoming')
+  const job = await db.agentJob.findFirst({
+    where: {
+      sandbox,
+      agent: { notIn: paused },
+      kind: { notIn: excluded },
+      state: { in: ['pending', 'running'] },
+      due: { lte: now },
+    },
+    orderBy: { created: 'asc' },
+  })
+  if (!job) return false
+  const where = { key: job.key, attempts: job.attempts, state: job.state }
+  // A lost outbound acknowledgement may mean Meta already sent it. Never replay automatically.
+  if (job.state === 'running' && job.kind === 'send') {
+    await db.agentJob.updateMany({ where, data: { state: 'uncertain' } })
+    return true
+  }
+  const claimed = await db.agentJob.updateMany({
+    where,
+    data: { attempts: { increment: 1 }, state: 'running', due: new Date(+now + 180000) },
+  })
+  if (!claimed.count) return true
+  const lease = { key: job.key, attempts: job.attempts + 1, state: 'running' }
+  try {
+    const remote = await run(job)
+    const sent = job.kind === 'send'
+    const state = sent && !remote ? 'suppressed' : 'done'
+    await db.agentJob.updateMany({
+      where: lease,
+      data: {
+        state,
+        ...(sent ? { remote, delivery: remote ? 'accepted' : 'blocked' } : {}),
+        ...(job.kind === 'incoming' ? { payload: {} } : {}),
+      },
+    })
+    await audit(db, job.agent, job.kind + '.' + state)
+    if (job.kind === 'incoming') await audit(db, 0, 'incoming.dispatched')
+  } catch {
+    const state = job.kind === 'send' ? 'uncertain' : job.attempts >= 3 ? 'failed' : 'pending'
+    await db.agentJob.updateMany({
+      where: lease,
+      data: { state, due: new Date(Date.now() + 5000 * 2 ** job.attempts) },
+    })
+    await audit(db, job.agent, job.kind + '.error')
+    if (state === 'failed' && job.userId)
+      await enqueue(db, job.agent, 'human', job.key, job.userId, {
+        reason: 'Processing failed. Review manually.',
+      })
+  }
+  return true
+}
+export function startWorker() {
+  if (!cfg.ENABLE_BACKGROUND_WORKERS) return () => {}
+  let stopped = false,
+    last = 0,
+    timer
+  async function tick() {
+    try {
+      if (Date.now() - last >= 60000) {
+        await schedule()
+        last = Date.now()
+      }
+      for (let i = 0; !stopped && i < 20; i++) if (!(await processOne())) break
+    } catch {
+      console.error('Agent worker unavailable. Retrying.')
+    }
+    if (!stopped) timer = setTimeout(tick, 3000)
+  }
+  tick()
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+}

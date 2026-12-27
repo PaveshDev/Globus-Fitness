@@ -1,0 +1,417 @@
+.dashboard {
+  --surface: rgba(15, 16, 16, 0.94);
+  --line: #ffffff26;
+  flex: 1;
+  color: var(--club-text);
+}
+.dashboard .workout-stage {
+  overflow: clip;
+  background: var(--club-black);
+}
+.site-header .member-user-link .user-icon,
+.site-header .member-user-mobile-btn .user-icon {
+  color: var(--club-gold);
+}
+.dashboard .workout-stage::after {
+  background:
+    linear-gradient(90deg, #080909f7 0%, #080909ba 40%, #08090945 90%),
+    linear-gradient(0deg, #080909df, transparent 56%, #08090980);
+}
+@media (min-aspect-ratio: 3/4) {
+  .dashboard .workout-stage video {
+    left: min(72%, 100% - min(34%, 47.5dvh));
+    width: min(68%, 95dvh);
+  }
+}
+.dashboard .account-page {
+  min-height: calc(100svh - 76px);
+  padding-block: clamp(24px, 4vw, 48px) 72px;
+}
+.account-identity {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  align-items: center;
+}
+.account-identity > div {
+  min-width: 0;
+}
+.account-initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  aspect-ratio: 1;
+  background: var(--club-gold);
+  color: var(--club-black);
+  font:
+    26px Anton,
+    Impact,
+    sans-serif;
+  border-radius: 5px;
+  text-transform: uppercase;
+}
+.dashboard .eyebrow {
+  color: var(--club-gold);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+.dashboard .account-name {
+  margin: 2px 0 0;
+  font-size: clamp(16px, 2vw, 21px);
+  line-height: 1.3;
+}
+.dashboard .account-nav {
+  margin: 20px 0 clamp(28px, 4vw, 52px);
+  border-color: var(--line);
+}
+.dashboard .account-nav a {
+  font-weight: 700;
+  color: #dededb;
+}
+.dashboard .account-nav .active {
+  color: var(--club-gold);
+}
+.dashboard .account-content h1 {
+  font:
+    400 clamp(38px, 5vw, 68px)/1.12 Anton,
+    Impact,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  text-wrap: balance;
+}
+.dashboard h1 span,
+.dashboard .bank-card-header .icon,
+.dashboard .bank-data-row .bank-amount-highlight {
+  color: var(--club-gold);
+}
+.dashboard .account-intro {
+  color: #e3e3e0;
+  font-size: 15px;
+  max-width: 54ch;
+  margin-block: 14px 24px;
+}
+.dashboard :focus-visible {
+  outline: 2px solid var(--club-gold);
+  outline-offset: 3px;
+}
+.dashboard .account-nav a:focus-visible {
+  outline-offset: -2px;
+}
+.dashboard .account-page .button,
+.dashboard .agent-panel button {
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  color: var(--club-text);
+  background: #101111da;
+  border: 1px solid #ffffff42;
+  box-shadow: none;
+  text-shadow: none;
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    transform var(--quick);
+}
+.dashboard .account-page .button-primary,
+.dashboard .record-filters .button[aria-pressed='true'],
+.dashboard .button-transfer-done,
+.dashboard .is-current .step-number {
+  background: var(--club-gold);
+  color: var(--club-black);
+  border-color: var(--club-gold);
+}
+.dashboard .account-page .button-primary:hover:not(:disabled) {
+  background: #ffd477;
+  color: var(--club-black);
+  box-shadow: none;
+}
+.dashboard .account-page .button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.dashboard .account-page .button-small {
+  padding-inline: 16px;
+  font-size: 13px;
+}
+.dashboard .record-filters .button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--club-gold);
+  color: var(--club-black);
+}
+.member-overview {
+  padding-block: clamp(14px, 4vh, 54px) clamp(40px, 8vh, 86px);
+  max-width: 650px;
+}
+.member-overview .account-intro {
+  max-width: 41ch;
+  font-size: 16px;
+}
+.dashboard
+  :is(
+    .profile-panel,
+    .payment-panel,
+    .payment-history,
+    .admission-steps,
+    .table-scroll,
+    .empty-state,
+    .agent-panel
+  ) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.dashboard :is(.profile-panel, .payment-history, .agent-panel) {
+  padding: clamp(18px, 2.4vw, 32px);
+}
+.dashboard .profile-details {
+  max-width: none;
+  margin: 18px 0 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.dashboard .profile-details > div {
+  padding: 18px 12px 0 0;
+  border-bottom: 0;
+}
+.dashboard .profile-details dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--club-gold);
+}
+.dashboard .profile-details dd {
+  font-size: 15px;
+}
+.dashboard .admin-bank {
+  margin: 0 0 28px;
+  width: fit-content;
+  max-width: 100%;
+}
+.admin-bank summary {
+  padding: 11px 0;
+  color: var(--club-gold);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+}
+.admin-bank[open] {
+  width: min(100%, 460px);
+}
+.dashboard .bank-card {
+  background: var(--club-black);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.dashboard .bank-card-header {
+  background: #ffc54b12;
+}
+.dashboard .bank-data-row dd {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.dashboard .account-number-pill {
+  user-select: all;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard .copy-pill-button {
+  color: var(--club-gold);
+  min-height: 38px;
+  border-radius: 5px;
+}
+.dashboard .payment-layout {
+  grid-template-columns: minmax(355px, 0.8fr) minmax(0, 1.2fr);
+  gap: 22px;
+}
+.dashboard .payment-history :is(.table-scroll, .empty-state) {
+  border: none;
+  background: none;
+  padding-inline: 0;
+}
+.dashboard :is(.payment-panel, .walkin-modal-card) :is(input:not([type='checkbox']), select, textarea) {
+  background: var(--club-black);
+  color: var(--club-text);
+  border: 1px solid #ffffff42;
+  border-radius: 5px;
+  padding: 10px 12px;
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.dashboard .records-table th {
+  color: var(--club-gold);
+  background: #151615;
+}
+.dashboard .record-count {
+  color: var(--club-text);
+}
+.dashboard .agent-panel :is(form, .agent-metrics div, input),
+.dashboard .walkin-modal-card {
+  background: var(--club-panel);
+  border-color: var(--line);
+}
+.dashboard .agent-panel :is(p, small, dt) {
+  color: var(--club-muted);
+}
+.dashboard .agent-panel :is(a, .agent-alert),
+.dashboard .agent-metrics strong {
+  color: var(--club-gold);
+}
+.dashboard .walkin-modal-card {
+  border-radius: 8px;
+}
+.dashboard .walkin-modal-header .icon-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .dashboard .button-primary .icon {
+    transition: transform var(--quick);
+  }
+  .dashboard .button-primary:hover .icon {
+    transform: translateX(3px);
+  }
+  .dashboard .agent-panel button:hover:not(:disabled) {
+    border-color: var(--club-gold);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard .account-content {
+    animation: club-enter var(--enter);
+  }
+  .dashboard .walkin-modal-card {
+    animation: club-enter var(--quick);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .workout-stage {
+    background: var(--club-black) var(--club-interior) center / cover;
+  }
+  .dashboard .workout-stage video {
+    visibility: hidden;
+  }
+  .dashboard .account-page .button:active:not(:disabled) {
+    transform: none;
+  }
+}
+@media (max-width: 1000px) {
+  .dashboard .payment-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard .profile-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .dashboard .workout-stage::after {
+    background:
+      linear-gradient(90deg, #070808da, #07080873), linear-gradient(0deg, #080909db, transparent 55%, #08090980);
+  }
+  .dashboard .account-heading {
+    align-items: center;
+    gap: 10px;
+  }
+  .dashboard .account-identity {
+    gap: 10px;
+  }
+  .dashboard .account-initial {
+    width: 38px;
+    font-size: 21px;
+  }
+  .dashboard .account-page .button-small {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .dashboard .account-nav {
+    justify-content: flex-start;
+    gap: clamp(14px, 5vw, 24px);
+  }
+  .dashboard .account-nav a {
+    font-size: clamp(12px, 3.4vw, 14px);
+  }
+  .dashboard .profile-details dd {
+    font-size: 14px;
+  }
+  .dashboard .record-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dashboard .slip-uploader-box {
+    padding: 16px 12px;
+  }
+}
+@media (max-width: 440px) {
+  .dashboard .profile-details {
+    grid-template-columns: 1fr;
+    row-gap: 0;
+  }
+  .dashboard .profile-details > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-right: 0;
+  }
+  .dashboard .profile-details dt {
+    flex: none;
+  }
+  .dashboard .profile-details dd {
+    text-align: right;
+  }
+}
+.dashboard .table-scroll {
+  container-type: inline-size;
+}
+@container (max-width:1000px) {
+  .dashboard .records-table {
+    min-width: 0;
+    display: block;
+  }
+  .dashboard .records-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .dashboard .records-table tbody,
+  .dashboard .records-table tr {
+    display: block;
+  }
+  .dashboard .records-table tr {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dashboard .records-table tr:last-child {
+    border: none;
+  }
+  .dashboard .records-table td {
+    display: grid;
+    grid-template-columns: 32% minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 10px;
+    min-width: 0;
+    max-width: none;
+    padding: 9px 0;
+    border: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    justify-items: start;
+  }
+  .dashboard .records-table td > * {
+    grid-column: 2;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .dashboard .records-table td::before {
+    content: attr(data-label);
+    grid-column: 1;
+    color: var(--club-muted);
+    font-weight: 600;
+    font-size: 12px;
+  }
+  .dashboard .payment-history .records-table tr {
+    padding-inline: 0;
+  }
+}

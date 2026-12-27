@@ -1,5 +1,7 @@
 # Globus Fitness
 
+See the [seven-agent setup and release checklist](server/AGENTS-README.md) before applying migrations, enabling GroqCloud or configuring WhatsApp. Agent workers, messaging, real OCR and destructive cleanup default to off.
+
 React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL through Prisma 7. Existing gym photos, pricing, public pages, WhatsApp contact links, and jersey presentation are preserved.
 
 ## Implemented

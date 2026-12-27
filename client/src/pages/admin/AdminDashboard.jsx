@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import BankDetails from '../../components/common/BankDetails.jsx'
+import AgentPanel from './AgentPanel.jsx'
+import { useRef, useState } from 'react'
 import useApi from '../../hooks/useApi.js'
 import PaymentTable from '../../components/common/PaymentTable.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
@@ -10,13 +12,14 @@ export default function AdminDashboard() {
   const [view, setView] = useState('members')
   const [page, setPage] = useState(1)
   const [actingId, setActingId] = useState(null)
-  const [showWalkInModal, setShowWalkInModal] = useState(false)
+  const walkInDialog = useRef(null)
   const [walkInForm, setWalkInForm] = useState({ name: '', phone: '', nic: '', password: '' })
   const [walkInBusy, setWalkInBusy] = useState(false)
   const [walkInError, setWalkInError] = useState('')
   const [createdCredentials, setCreatedCredentials] = useState(null)
   const [copied, setCopied] = useState(false)
 
+  const transfer = useApi('/payments/options')
   const result = useApi(`/admin/${view}?page=${page}`)
 
   async function directAdmit(userId) {
@@ -58,7 +61,7 @@ export default function AdminDashboard() {
   }
 
   function resetWalkInModal() {
-    setShowWalkInModal(false)
+    walkInDialog.current.close()
     setWalkInForm({ name: '', phone: '', nic: '', password: '' })
     setWalkInError('')
     setCreatedCredentials(null)
@@ -66,21 +69,25 @@ export default function AdminDashboard() {
 
   return (
     <section className="account-content">
-      <h1>Administration &amp; Members</h1>
-      <p className="account-intro">
-        Manage registered members, review online bank slips, verify admission receipts, and enroll walk-in members paying cash at the front desk.
-      </p>
+      <h1>Club management<span>.</span></h1>
+      <p className="account-intro">Manage members, verify transfers and review agent activity.</p>
+      <details className="admin-bank">
+        <summary>Receiving account {transfer.data?.bank?.bankName && ' · ' + transfer.data.bank.bankName}</summary>
+        {transfer.loading ? <p role="status">Loading bank details…</p> : transfer.error ?
+          <button className="button button-outline" onClick={transfer.reload}>Retry bank details</button> :
+          <BankDetails bank={transfer.data?.bank} />}
+      </details>
 
       <div className="section-toolbar">
         <div className="record-filters" aria-label="Record type">
-          {['members', 'admissions', 'payments'].map((item) => (
+          {['members', 'admissions', 'payments', 'agents'].map((item) => (
             <button 
               key={item} 
               className="button button-outline button-small" 
               aria-pressed={view === item} 
               onClick={() => { setView(item); setPage(1) }}
             >
-              {({ members: 'Members', admissions: 'Admissions & Slips', payments: 'Payments' })[item]}
+              {({ members: 'Members', admissions: 'Admissions & Slips', payments: 'Payments', agents:'AI agents' })[item]}
             </button>
           ))}
         </div>
@@ -89,7 +96,7 @@ export default function AdminDashboard() {
           <button 
             type="button" 
             className="button button-primary button-small"
-            onClick={() => setShowWalkInModal(true)}
+            onClick={() => walkInDialog.current.showModal()}
           >
             <span>+ Add Walk-in Member</span>
           </button>
@@ -103,9 +110,11 @@ export default function AdminDashboard() {
         <p role="status">Loading records…</p>
       ) : result.error ? (
         <p className="form-status error" role="alert">{result.error}</p>
+      ) : view==='agents' ? (
+        <AgentPanel data={result.data} refresh={result.reload}/>
       ) : (
         <>
-          <p className="record-count">{result.data.total} {view}</p>
+          <p className="record-count">{result.data.total} {result.data.total === 1 ? view.slice(0,-1) : view}</p>
 
           {view === 'admissions' ? (
             <AdmissionReview admissions={result.data.admissions} sandbox={result.data.sandbox} onConfirmed={result.reload} />
@@ -132,11 +141,11 @@ export default function AdminDashboard() {
                 <tbody>
                   {result.data.members.map((member) => (
                     <tr key={member.id}>
-                      <td><strong>{member.name}</strong></td>
-                      <td>+{member.phone}</td>
-                      <td>{member.nic}</td>
-                      <td>{member.role === 'ADMIN' ? 'Admin' : 'Member'}</td>
-                      <td>
+                      <td data-label="Name"><strong>{member.name}</strong></td>
+                      <td data-label="Phone">+{member.phone}</td>
+                      <td data-label="NIC">{member.nic}</td>
+                      <td data-label="Role">{member.role === 'ADMIN' ? 'Admin' : 'Member'}</td>
+                      <td data-label="Admission">
                         {member.admissionStatus === 'APPROVED' ? (
                           <span className="payment-status status-paid">Unlocked (Active)</span>
                         ) : member.admissionStatus === 'AWAITING_VERIFICATION' ? (
@@ -149,7 +158,7 @@ export default function AdminDashboard() {
                           <span className="payment-status status-failed">Admission Pending</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Receipt">
                         {member.slipUrl ? (
                           <a href={member.slipUrl} target="_blank" rel="noopener noreferrer" className="slip-link-pill">
                             📄 View Slip
@@ -158,9 +167,11 @@ export default function AdminDashboard() {
                           <span style={{ color: '#64748b', fontSize: '11px' }}>—</span>
                         )}
                       </td>
-                      <td>{new Date(member.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo' })}</td>
-                      <td>
-                        {member.role !== 'ADMIN' && member.admissionStatus !== 'APPROVED' ? (
+                      <td data-label="Registered">{new Date(member.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo' })}</td>
+                      <td data-label="Action">
+                        {member.slipUrl && member.admissionStatus !== 'APPROVED' ? (
+                          <button className="button button-outline button-small" onClick={()=>{setPage(1);setView('agents')}}>Review receipt</button>
+                        ) : member.role !== 'ADMIN' && member.admissionStatus !== 'APPROVED' ? (
                           <button 
                             className="button button-primary button-small" 
                             disabled={actingId === member.id} 
@@ -184,14 +195,14 @@ export default function AdminDashboard() {
       )}
 
       {/* Walk-in Member Registration Modal */}
-      {showWalkInModal && (
-        <div className="walkin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="walkin-modal-title">
+        <dialog ref={walkInDialog} className="walkin-modal-backdrop" aria-labelledby="walkin-modal-title"
+          onCancel={event => { event.preventDefault(); if (!walkInBusy) resetWalkInModal() }}>
           <div className="walkin-modal-card">
             <div className="walkin-modal-header">
               <h2 id="walkin-modal-title">
                 {createdCredentials ? '✓ Member Registered Successfully' : 'Register Walk-in Gym Member'}
               </h2>
-              <button type="button" className="icon-button" onClick={resetWalkInModal} aria-label="Close modal">
+              <button type="button" className="icon-button" disabled={walkInBusy} onClick={resetWalkInModal} aria-label="Close modal">
                 <Icon name="close" />
               </button>
             </div>
@@ -304,8 +315,7 @@ export default function AdminDashboard() {
               </div>
             )}
           </div>
-        </div>
-      )}
+        </dialog>
     </section>
   )
 }

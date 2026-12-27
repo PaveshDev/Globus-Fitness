@@ -46,7 +46,7 @@ export async function createCheckout(user, body) {
     throw httpError(409, 'This checkout request has already been used. Refresh the page to start another payment.')
   }
   // Recheck when resuming an old checkout: admission may have been charged back meanwhile.
-  await enforceAdmission(user.id, input.planId)
+  await enforceAdmission(user.id, input.planId, db, payment.id)
   const amount = amountText(payment.amountMinor)
   const names = payment.billingName.split(/\s+/)
   const returnUrl = new URL('/member/payments', env.clientOrigin)
@@ -80,15 +80,23 @@ export async function acceptNotification(body = {}) {
   const status = { '2': 'PAID', '0': 'PENDING', '-1': 'CANCELLED', '-2': 'FAILED', '-3': 'CHARGEDBACK' }[body.status_code]
   if (!status || !/^\d+\.\d{2}$/.test(body.payhere_amount)) throw httpError(400, 'Invalid payment status or amount.')
   const payment = await db.payment.findUnique({ where: { id: body.order_id } })
-  if (!payment || body.payhere_amount !== amountText(payment.amountMinor) || body.payhere_currency !== payment.currency || payment.sandbox !== env.payhere.sandbox) {
+  if (!payment || payment.provider !== "PAYHERE" || body.payhere_amount !== amountText(payment.amountMinor) || body.payhere_currency !== payment.currency || payment.sandbox !== env.payhere.sandbox) {
     throw httpError(400, 'Payment details do not match the order.')
   }
   if (payment.providerPaymentId && payment.providerPaymentId !== body.payment_id) throw httpError(409, 'Payment reference does not match.')
   // Atomic conditional updates handle duplicate and out-of-order callbacks without downgrading paid records.
   const previous = status === 'CHARGEDBACK' ? ['PENDING', 'PAID', 'FAILED', 'CANCELLED'] : status === 'PAID' ? ['PENDING', 'FAILED', 'CANCELLED'] : ['PENDING']
-  await db.payment.updateMany({
+  await serializable(async tx=>{
+  const updated=await tx.payment.updateMany({
     where: { id: payment.id, status: { in: previous }, OR: [{ providerPaymentId: null }, { providerPaymentId: body.payment_id }] },
     data: { status, providerPaymentId: body.payment_id, ...(status === 'PAID' ? { paidAt: new Date() } : {}) },
+  })
+  if(updated.count && status==='CHARGEDBACK'){
+    const {enqueue,audit}=await import('../agents/supervisor.js')
+    await tx.agentMembership.updateMany({where:{userId:payment.userId,sandbox:payment.sandbox},data:{phase:'SUSPICIOUS_REVIEW'}})
+    await enqueue(tx,0,'human',payment.id,payment.userId,{reason:'Chargeback · verify membership and coverage'})
+    await audit(tx,0,'chargeback',payment.id)
+  }
   })
 }
 

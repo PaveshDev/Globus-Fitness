@@ -1,3 +1,5 @@
+import { webhook } from './agents/whatsapp.js'
+import { downloads } from './agents/admin.js'
 import express from 'express'
 import cors from 'cors'
 import { env } from './config/env.js'
@@ -18,7 +20,9 @@ const app = express()
 
 app.disable('x-powered-by')
 app.use(cors({ origin: env.clientOrigin, credentials: true }))
+app.use('/api/webhooks/whatsapp', webhook)
 app.use(security)
+app.use('/api/uploads', downloads)
 app.use(express.json({ limit: '15mb' }))
 
 // Keep liveness separate so database outages do not cause restart loops.

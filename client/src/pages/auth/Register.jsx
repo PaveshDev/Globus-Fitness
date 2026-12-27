@@ -48,6 +48,7 @@ export default function Register() {
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
   const [submitMessage, setSubmitMessage] = useState('')
+  const [whatsappConsent,setConsent]=useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   function updateField(event) {
@@ -100,7 +101,7 @@ export default function Register() {
     setSubmitting(true)
     setSubmitMessage('')
     try {
-      const details = { name: form.name, phone: form.phone, nic: form.nic, password: form.password }
+      const details = { whatsappConsent, name: form.name, phone: form.phone, nic: form.nic, password: form.password }
       const result = await api('/auth/register', { method: 'POST', body: details })
       setUser(result.user)
       navigate('/member', { replace: true })
@@ -155,6 +156,7 @@ export default function Register() {
             </div>
           </div>
 
+          <label className="agent-consent"><input type="checkbox" checked={whatsappConsent} onChange={e=>setConsent(e.target.checked)} />Send me Globus Fitness membership updates and reminders on WhatsApp. Optional. Reply STOP anytime.</label>
           <button type="submit" className="button button-primary auth-submit" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}
             <Icon name="arrow" />

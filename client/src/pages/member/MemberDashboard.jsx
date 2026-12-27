@@ -1,18 +1,98 @@
 import { Link } from 'react-router'
 import { useAuth } from '../../context/AuthContext.js'
 
-export default function MemberDashboard() {
-  const { user } = useAuth()
+import useApi from '../../hooks/useApi.js'
+import Icon from '../../components/common/Icon.jsx'
+
+function MembershipSummary() {
+  const { data, loading, error, reload } = useApi('/payments/options')
+  if (loading) return <p role="status">Checking membership…</p>
+  if (error)
+    return (
+      <div>
+        <p role="alert">{error}</p>
+        <button className="button button-outline" onClick={reload}>
+          Retry
+        </button>
+      </div>
+    )
+  const { admission, membership } = data
+  const expiry = membership?.expiry && new Date(membership.expiry)
+  const date = expiry?.toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo', dateStyle: 'medium' })
+  const approved = admission.status === 'APPROVED'
+  const pending = ['AWAITING_ADMIN', 'AWAITING_VERIFICATION'].includes(admission.status)
+  const reviewing = membership?.phase === 'SUSPICIOUS_REVIEW'
+  const active = approved && expiry > new Date()
+  const headline = reviewing
+    ? 'Under review'
+    : pending
+      ? 'Receipt received'
+      : !approved
+        ? 'Admission due'
+        : active
+          ? 'Active member'
+          : expiry
+            ? 'Renewal due'
+            : 'Admission approved'
+  const description =
+    reviewing || pending
+      ? 'The gym team will confirm your payment after review.'
+      : !approved
+        ? 'Your one-time admission of Rs. 2,500 includes your first 30 days.'
+        : expiry
+          ? (active ? 'Current coverage ends ' : 'Coverage ended ') + date + '.'
+          : 'Choose a plan to continue training.'
   return (
-    <section className="account-content" aria-labelledby="profile-title">
-      <h1 id="profile-title">My profile</h1>
-      <p className="account-intro">Your registration details are saved. First, pay your admission fee. Once the admin confirms your payment on WhatsApp, you can choose a membership plan.</p>
-      <dl className="profile-details">
-        <div><dt>Full name</dt><dd>{user.name}</dd></div><div><dt>Phone number</dt><dd>+{user.phone}</dd></div>
-        <div><dt>NIC number</dt><dd>{user.nic}</dd></div><div><dt>Registered on</dt><dd>{new Date(user.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo', dateStyle: 'medium' })}</dd></div>
-      </dl>
-      <Link className="button button-primary" to="/member/payments">View payments</Link>
-    </section>
+    <>
+      <h1 id="profile-title">
+        {headline}
+        <span>.</span>
+      </h1>
+      <p className="account-intro">{description}</p>
+      {approved && membership?.phase === 'PLAN_PAYMENT_OVERDUE' && (
+        <p className="agent-alert">Your selected plan payment is overdue.</p>
+      )}
+      <Link className="button button-primary" to="/member/payments">
+        {pending || reviewing ? 'Check payment status' : approved ? 'Manage membership' : 'Pay admission'}{' '}
+        <Icon name="arrow" />
+      </Link>
+    </>
   )
 }
 
+export default function MemberDashboard() {
+  const { user } = useAuth()
+  return (
+    <section className="account-content" aria-label="My profile">
+      <div className="member-overview">
+        <MembershipSummary />
+      </div>
+      <div className="profile-panel">
+        <h2 id="profile-heading">Personal details</h2>
+        <dl className="profile-details">
+          <div>
+            <dt>Full name</dt>
+            <dd>{user.name}</dd>
+          </div>
+          <div>
+            <dt>Phone number</dt>
+            <dd>+{user.phone}</dd>
+          </div>
+          <div>
+            <dt>NIC number</dt>
+            <dd>{user.nic}</dd>
+          </div>
+          <div>
+            <dt>Registered on</dt>
+            <dd>
+              {new Date(user.createdAt).toLocaleDateString('en-LK', {
+                timeZone: 'Asia/Colombo',
+                dateStyle: 'medium',
+              })}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  )
+}

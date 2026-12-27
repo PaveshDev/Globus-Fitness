@@ -1,0 +1,173 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac, randomUUID, randomInt } from 'node:crypto'
+import { once } from 'node:events'
+import { createCanvas } from '@napi-rs/canvas'
+
+const local =
+  process.env.NODE_ENV === 'test' &&
+  process.env.DATABASE_URL &&
+  new URL(process.env.DATABASE_URL).hostname === '127.0.0.1' &&
+  new URL(process.env.DATABASE_URL).pathname === '/globus_agents_test'
+test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => {
+  const phone = '9477' + randomInt(1000000, 9999999)
+  Object.assign(process.env, {
+    AI_ENABLED: 'false',
+    WHATSAPP_MODE: 'test',
+    WHATSAPP_ENABLED: 'true',
+    WHATSAPP_TEST_RECIPIENTS: phone,
+    WHATSAPP_ACCESS_TOKEN: randomUUID(),
+    WHATSAPP_PHONE_NUMBER_ID: '111',
+    WHATSAPP_BUSINESS_ACCOUNT_ID: '222',
+    WHATSAPP_APP_SECRET: randomUUID(),
+    WHATSAPP_VERIFY_TOKEN: randomUUID(),
+    WHATSAPP_GRAPH_API_VERSION: 'v23.0',
+    PAYHERE_SANDBOX: 'true',
+  })
+  const { default: app } = await import('../../src/app.js')
+  const { db } = await import('../../src/config/database.js')
+  const { cfg } = await import('../../src/agents/config.js')
+  const { sweep, processOne } = await import('../../src/agents/worker.js')
+  const { day, account } = await import('../../src/agents/supervisor.js')
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = 'http://127.0.0.1:' + server.address().port + '/api'
+  const realFetch = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async (url, opts) =>
+    String(url).startsWith(base) ? realFetch(url, opts) : Response.json({ messages: [{ id: randomUUID() }] }),
+  )
+  const users = []
+  async function post(path, body, cookie = '') {
+    return fetch(base + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'GlobusFitness', cookie },
+      body: JSON.stringify(body),
+    })
+  }
+  async function register(number, whatsappConsent = false) {
+    const res = await post('/auth/register', {
+      phone: number,
+      name: 'Synthetic member',
+      nic: '99' + number.slice(1),
+      password: randomUUID() + 'A7a',
+      whatsappConsent,
+    })
+    assert.equal(res.status, 201)
+    const { user } = await res.json()
+    users.push(user.id)
+    return { ...user, cookie: res.headers.get('set-cookie').split(';')[0] }
+  }
+  try {
+    const user = await register(phone, true)
+    const admin = await register('9476' + phone.slice(4))
+    await db.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
+    const member = () => db.agentMembership.findUnique({ where: account(user.id) })
+    const action = (name, body, who = admin) => post('/admin/agents/' + name, body, who.cookie)
+    const select = () => post('/payments/select-plan', { planId: 'monthly' }, user.cookie)
+    await t.test('consented welcome, admission gate and admin boundary', async () => {
+      assert.equal(await db.agentJob.count({ where: { userId: user.id, kind: 'send' } }), 1)
+      assert.equal((await select()).status, 403)
+      assert.equal((await action('pause', { id: 0 }, user)).status, 403)
+    })
+    await t.test('signed WhatsApp incoming message and deduplication', async () => {
+      const body = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: '222',
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  metadata: { phone_number_id: '111' },
+                  messages: [
+                    {
+                      id: randomUUID(),
+                      from: phone,
+                      timestamp: Math.floor(Date.now() / 1000),
+                      text: { body: 'open?' },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      })
+      const hook = (sig) =>
+        fetch(base + '/webhooks/whatsapp', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-hub-signature-256': sig },
+          body,
+        })
+      const sig = 'sha256=' + createHmac('sha256', process.env.WHATSAPP_APP_SECRET).update(body).digest('hex')
+      assert.equal((await hook('bad')).status, 403)
+      for (let i = 0; i < 2; i++) assert.equal((await hook(sig)).status, 200)
+      assert.equal(await db.agentJob.count({ where: { userId: user.id, kind: 'incoming' } }), 1)
+      for (let i = 0; i < 12 && (await processOne()); i++) {
+        /* drain */
+      }
+      assert.equal(await db.agentJob.count({ where: { userId: user.id, kind: 'context' } }), 1)
+    })
+    let size = 1
+    const file = () => {
+      const canvas = createCanvas(32, 32)
+      canvas.getContext('2d').fillRect(0, 0, size++, 12)
+      return canvas.toDataURL('image/png')
+    }
+    async function upload(planId, fileData, reference = randomUUID()) {
+      const res = await post('/payments/bank-transfer', { planId, fileData, reference }, user.cookie)
+      assert.equal(res.status, 201)
+      return (await res.json()).payment.id
+    }
+    const approve = (id) => action('approve', { id, confirmed: true, reference: randomUUID() })
+    const proof = file()
+    const id = await upload('admission', proof)
+    await t.test('manual receipt verification, duplicates, protected originals', async () => {
+      assert.equal((await member()).phase, 'ADMISSION_PENDING_VERIFICATION')
+      assert.equal((await fetch(base + '/uploads/' + id)).status, 401)
+      assert.equal((await fetch(base + '/uploads/' + id, { headers: { cookie: admin.cookie } })).status, 200)
+      assert.equal((await approve(id)).status, 200)
+      assert.equal((await member()).phase, 'ADMISSION_APPROVED')
+      assert.equal((await select()).status, 200)
+      const duplicate = await upload('monthly', proof)
+      assert.equal((await member()).phase, 'SUSPICIOUS_REVIEW')
+      assert.equal((await approve(duplicate)).status, 409)
+      assert.equal((await action('reject', { id: duplicate })).status, 200)
+    })
+    await t.test('overdue escalation preserves coverage, activation and reminder deduplication', async () => {
+      const before = await member()
+      await sweep(6, new Date(Date.now() + 8 * day))
+      assert.equal((await member()).phase, 'PLAN_PAYMENT_OVERDUE')
+      const payment = await upload('monthly', file())
+      assert.equal((await approve(payment)).status, 200)
+      assert.equal((await approve(payment)).status, 409)
+      const after = await member()
+      assert.equal(after.phase, 'ACTIVE_MEMBER')
+      assert.equal(after.expiry - before.expiry, 30 * day)
+      for (let i = 0; i < 2; i++) await sweep(5, new Date(after.expiry - 2 * day))
+      assert.equal(
+        await db.agentJob.count({ where: { userId: user.id, key: { contains: 'send:renewal:' } } }),
+        1,
+      )
+    })
+    await t.test('watchdog dry-run then cleanup only eligible records', async () => {
+      const unpaid = await register('9475' + phone.slice(4))
+      const future = new Date(Date.now() + 4 * day)
+      await sweep(2, future)
+      assert.ok(await db.user.findUnique({ where: { id: unpaid.id } }))
+      cfg.ENABLE_DESTRUCTIVE_CLEANUP = true
+      cfg.CLEANUP_DRY_RUN = false
+      await sweep(2, future)
+      assert.equal(await db.user.findUnique({ where: { id: unpaid.id } }), null)
+      assert.ok(await member())
+    })
+  } finally {
+    server.close()
+    await db.agentJob.deleteMany({ where: { userId: { in: users } } })
+    await db.receipt.deleteMany({ where: { payment: { userId: { in: users } } } })
+    await db.payment.deleteMany({ where: { userId: { in: users } } })
+    await db.user.deleteMany({ where: { id: { in: users } } })
+    await db.$disconnect()
+  }
+})

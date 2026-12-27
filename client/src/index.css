@@ -864,13 +864,12 @@ h2 {
 .account-page .button-outline {
   color: #f8fafc;
   border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(18, 19, 19, 0.7);
   border-radius: 9999px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 .account-page .button-outline:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: #38bdf8;
+  background: rgba(255, 197, 75, 0.14);
+  border-color: var(--club-gold);
   color: #ffffff;
 }
 .account-nav {
@@ -885,15 +884,14 @@ h2 {
   border-bottom: 3px solid transparent;
   font-size: 14px;
   white-space: nowrap;
-  color: #94a3b8;
-  transition: all .2s;
+  color: var(--club-muted);
+  transition: border-color var(--quick), color var(--quick), background-color var(--quick);
 }
 .account-nav a:hover { color: #ffffff; }
 .account-nav a.active {
-  border-bottom-color: #38bdf8;
+  border-bottom-color: var(--club-gold);
   color: #ffffff;
   font-weight: 700;
-  text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
 }
 .account-content h1 {
   font-size: 32px;
@@ -907,7 +905,7 @@ h2 {
   color: #ffffff;
 }
 .account-intro {
-  color: #94a3b8;
+  color: var(--club-muted);
   line-height: 1.75;
   font-size: 14.5px;
   max-width: 680px;
@@ -926,7 +924,7 @@ h2 {
 }
 .profile-details dt {
   font-size: 12px;
-  color: #64748b;
+  color: var(--club-muted);
   margin-bottom: 8px;
   text-transform: uppercase;
   letter-spacing: .08em;
@@ -947,24 +945,22 @@ h2 {
 }
 .payment-layout > * { min-width: 0; }
 .payment-panel {
-  background: rgba(15, 23, 42, 0.7);
-  backdrop-filter: blur(16px);
+  background: rgba(18, 19, 19, 0.7);
   padding: 28px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.5);
+  border-radius: 6px;
 }
 .payment-panel h2 { margin-bottom: 22px; color: #ffffff; }
 .account-notice {
   padding: 16px 18px;
   margin-bottom: 22px;
-  border-left: 3px solid #38bdf8;
-  background: rgba(2, 132, 199, 0.12);
-  color: #cbd5e1;
+  border-left: 3px solid var(--club-gold);
+  background: rgba(255, 197, 75, 0.12);
+  color: #dededb;
   font-size: 13.5px;
   line-height: 1.65;
   border-radius: 8px;
-  border: 1px solid rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(255, 197, 75, 0.2);
 }
 .payment-panel .payment-form { padding: 0; border: 0; background: transparent; }
 .payment-form fieldset { display: grid; gap: 18px; padding: 0; margin: 0; border: 0; min-width: 0; }
@@ -972,15 +968,14 @@ h2 {
   min-height: 46px;
   font-size: 14px;
   padding: 10px 14px;
-  background: rgba(7, 10, 19, 0.8);
+  background: rgba(8, 9, 9, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   color: #ffffff;
 }
 .payment-form input:focus, .payment-form select:focus {
-  border-color: #38bdf8;
+  border-color: var(--club-gold);
   outline: none;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.3);
 }
 .auth-form select {
   width: 100%;
@@ -988,11 +983,11 @@ h2 {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   color: #fff;
-  background: rgba(15, 23, 42, 0.8);
+  background: rgba(18, 19, 19, 0.8);
 }
 .payment-form fieldset:disabled input, .payment-form fieldset:disabled select {
-  background: rgba(15, 23, 42, 0.4);
-  color: #64748b;
+  background: rgba(18, 19, 19, 0.4);
+  color: var(--club-muted);
   border-color: rgba(255, 255, 255, 0.06);
 }
 .payment-total {
@@ -1003,19 +998,19 @@ h2 {
   padding-top: 20px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 14px;
-  color: #cbd5e1;
+  color: #dededb;
 }
-.payment-total strong { font-size: 22px; color: #38bdf8; }
-.payment-note { color: #94a3b8; font-size: 12.5px; line-height: 1.7; }
+.payment-total strong { font-size: 22px; color: var(--club-gold); }
+.payment-note { color: var(--club-muted); font-size: 12.5px; line-height: 1.7; }
 .admission-policy { margin-bottom: 16px; }
 .admission-waiting > .button { margin-top: 20px; }
 
 /* Bank transfer details */
 .bank-details-wrapper { display: flex; flex-direction: column; gap: 18px; }
 .bank-card {
-  background: rgba(15, 23, 42, 0.75);
+  background: rgba(18, 19, 19, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 6px;
   overflow: hidden;
 }
 .bank-card-header {
@@ -1023,7 +1018,7 @@ h2 {
   align-items: center;
   gap: 10px;
   padding: 14px 18px;
-  background: rgba(7, 10, 19, 0.7);
+  background: rgba(8, 9, 9, 0.7);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .bank-card-header .bank-title { font-size: 14.5px; font-weight: 700; color: #ffffff; }
@@ -1033,7 +1028,7 @@ h2 {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .08em;
-  color: #38bdf8;
+  color: var(--club-gold);
 }
 .bank-data-list { margin: 0; padding: 0; display: grid; }
 .bank-data-row {
@@ -1047,7 +1042,7 @@ h2 {
   font-size: 13.5px;
 }
 .bank-data-row:last-child { border-bottom: none; }
-.bank-data-row dt { color: #94a3b8; font-size: 12px; }
+.bank-data-row dt { color: var(--club-muted); font-size: 12px; }
 .bank-data-row dd { margin: 0; font-weight: 600; color: #ffffff; text-align: right; }
 .account-number-pill {
   display: inline-flex;
@@ -1056,7 +1051,7 @@ h2 {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 14px;
   letter-spacing: .03em;
-  color: #38bdf8;
+  color: var(--club-gold);
 }
 .copy-pill-button {
   display: inline-flex;
@@ -1067,20 +1062,20 @@ h2 {
   font-family: var(--font-sans);
   font-weight: 600;
   color: #ffffff;
-  background: rgba(56, 189, 248, 0.15);
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(255, 197, 75, 0.15);
+  border: 1px solid rgba(255, 197, 75, 0.3);
   border-radius: 9999px;
   cursor: pointer;
-  transition: all .15s ease;
+  transition: border-color var(--quick), color var(--quick), background-color var(--quick);
 }
-.copy-pill-button:hover { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; }
+.copy-pill-button:hover { background: rgba(255, 197, 75, 0.25); border-color: var(--club-gold); }
 .copy-pill-button.copied { background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: #10b981; }
 .copy-pill-button:active { transform: scale(0.95); }
-.bank-amount-highlight { font-size: 16px; color: #38bdf8; font-weight: 800; }
+.bank-amount-highlight { font-size: 16px; color: var(--club-gold); font-weight: 800; }
 .bank-instructions {
-  background: rgba(15, 23, 42, 0.7);
+  background: rgba(18, 19, 19, 0.7);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 6px;
   padding: 16px 18px;
 }
 .bank-instructions h4 { font-size: 13.5px; font-weight: 700; margin-bottom: 8px; color: #ffffff; }
@@ -1092,7 +1087,7 @@ h2 {
   gap: 6px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: #94a3b8;
+  color: var(--club-muted);
 }
 .bank-instructions strong { color: #ffffff; }
 .bank-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
@@ -1110,28 +1105,25 @@ h2 {
   color: #fff;
   text-decoration: none;
   border: 1px solid rgba(37, 211, 102, 0.5);
-  box-shadow: 0 4px 20px rgba(37, 211, 102, 0.35);
-  transition: all .2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: border-color var(--quick), color var(--quick), background-color var(--quick);
 }
 .button-whatsapp-bank:hover {
   background: linear-gradient(135deg, #22c55e, #15803d);
   color: #fff;
-  box-shadow: 0 6px 24px rgba(37, 211, 102, 0.5);
   transform: translateY(-1px);
 }
 .button-whatsapp-bank:active { transform: scale(0.97); }
 .button-transfer-done {
   width: 100%;
   justify-content: center;
-  background: linear-gradient(135deg, #0284c7, #2563eb);
+  background: var(--club-gold);
   color: #fff;
   border-radius: 9999px;
   min-height: 48px;
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  border: 1px solid rgba(255, 197, 75, 0.35);
 }
 .button-transfer-done:hover:not(:disabled) {
-  background: linear-gradient(135deg, #0369a1, #1d4ed8);
-  box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+  background: var(--club-gold);
 }
 .button-transfer-done:active:not(:disabled) { transform: scale(0.97); }
 
@@ -1143,22 +1135,22 @@ h2 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 6px;
   overflow: hidden;
-  background: rgba(15, 23, 42, 0.6);
+  background: rgba(18, 19, 19, 0.6);
 }
 .admission-steps li {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
-  color: #64748b;
+  color: var(--club-muted);
   font-size: 13px;
   line-height: 1.5;
 }
 .admission-steps li + li { border-left: 1px solid rgba(255, 255, 255, 0.08); }
 .admission-steps .is-current {
-  background: rgba(2, 132, 199, 0.15);
+  background: rgba(255, 197, 75, 0.15);
   color: #ffffff;
   font-weight: 700;
 }
@@ -1172,13 +1164,12 @@ h2 {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--club-muted);
 }
 .is-current .step-number {
-  background: #0284c7;
-  border-color: #38bdf8;
+  background: var(--club-gold);
+  border-color: var(--club-gold);
   color: #ffffff;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
 }
 .is-complete .step-number {
   background: rgba(16, 185, 129, 0.2);
@@ -1195,14 +1186,14 @@ h2 {
   line-height: 1.6;
   font-size: 12.5px;
   cursor: pointer;
-  color: #cbd5e1;
+  color: #dededb;
 }
 .notification-check input {
   margin-top: 3px;
   width: 18px;
   height: 18px;
   flex-shrink: 0;
-  accent-color: #0284c7;
+  accent-color: var(--club-gold);
 }
 
 /* Tables & Records (Futuristic Dashboard) */
@@ -1217,19 +1208,18 @@ h2 {
 .empty-state {
   padding: 32px 24px;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  color: #94a3b8;
+  border-radius: 6px;
+  color: var(--club-muted);
   font-size: 14px;
   line-height: 1.7;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(18, 19, 19, 0.5);
 }
 .table-scroll {
   max-width: 100%;
   overflow-x: auto;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(12px);
+  border-radius: 6px;
+  background: rgba(18, 19, 19, 0.6);
 }
 .records-table {
   width: 100%;
@@ -1239,8 +1229,8 @@ h2 {
   text-align: left;
 }
 .records-table th {
-  background: rgba(7, 10, 19, 0.7);
-  color: #cbd5e1;
+  background: rgba(8, 9, 9, 0.7);
+  color: #dededb;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -1253,13 +1243,13 @@ h2 {
   vertical-align: middle;
 }
 .records-table tbody tr { transition: background-color .15s ease; }
-.records-table tbody tr:hover { background: rgba(56, 189, 248, 0.05); }
+.records-table tbody tr:hover { background: rgba(255, 197, 75, 0.05); }
 .records-table tbody tr:last-child td { border-bottom: none; }
 .records-table td strong { display: block; min-width: 140px; color: #ffffff; }
 .records-table small {
   display: block;
   font-size: 10.5px;
-  color: #64748b;
+  color: var(--club-muted);
   margin-top: 6px;
   overflow-wrap: anywhere;
   max-width: 200px;
@@ -1273,13 +1263,13 @@ h2 {
 .payment-status {
   display: inline-block;
   padding: 4px 10px;
-  background: rgba(2, 132, 199, 0.15);
-  color: #38bdf8;
+  background: rgba(255, 197, 75, 0.15);
+  color: var(--club-gold);
   font-size: 11px;
   line-height: 1.5;
   border-radius: 9999px;
   font-weight: 700;
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  border: 1px solid rgba(255, 197, 75, 0.3);
 }
 .status-paid {
   background: rgba(16, 185, 129, 0.15);
@@ -1293,7 +1283,7 @@ h2 {
 }
 .status-cancelled {
   background: rgba(100, 116, 139, 0.15);
-  color: #94a3b8;
+  color: var(--club-muted);
   border-color: rgba(100, 116, 139, 0.3);
 }
 .test-label {
@@ -1301,28 +1291,26 @@ h2 {
   padding: 2px 6px;
   margin-top: 6px;
   background: rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
+  color: var(--club-muted);
   font-size: 10px;
   border-radius: 4px;
 }
 .record-filters, .pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .account-page .record-filters .button[aria-pressed="true"] {
-  background: linear-gradient(135deg, #0284c7, #2563eb);
+  background: var(--club-gold);
   color: #fff;
-  border-color: #38bdf8;
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.4);
+  border-color: var(--club-gold);
 }
-.record-count { font-size: 13px; color: #94a3b8; margin-bottom: 16px; }
+.record-count { font-size: 13px; color: var(--club-muted); margin-bottom: 16px; }
 .pagination { justify-content: flex-end; margin-top: 20px; font-size: 12px; }
 
 /* Slip Uploader Component */
 .slip-uploader-box {
   margin-top: 24px;
   padding: 24px 22px;
-  background: rgba(7, 10, 19, 0.7);
-  border: 1px solid rgba(56, 189, 248, 0.25);
-  border-radius: 16px;
-  box-shadow: 0 10px 24px -5px rgba(0, 0, 0, 0.5);
+  background: rgba(8, 9, 9, 0.7);
+  border: 1px solid rgba(255, 197, 75, 0.25);
+  border-radius: 6px;
 }
 .slip-uploader-title {
   font-size: 15px;
@@ -1332,7 +1320,7 @@ h2 {
 }
 .slip-uploader-subtitle {
   font-size: 12.5px;
-  color: #94a3b8;
+  color: var(--club-muted);
   line-height: 1.6;
   margin-bottom: 16px;
 }
@@ -1341,17 +1329,16 @@ h2 {
   align-items: center;
   justify-content: center;
   padding: 28px 20px;
-  border: 2px dashed rgba(56, 189, 248, 0.35);
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.5);
+  border: 2px dashed rgba(255, 197, 75, 0.35);
+  border-radius: 6px;
+  background: rgba(18, 19, 19, 0.5);
   cursor: pointer;
-  transition: all .25s ease;
+  transition: border-color var(--quick), color var(--quick), background-color var(--quick);
   text-align: center;
 }
 .slip-dropzone:hover, .slip-dropzone.is-dragover {
-  border-color: #38bdf8;
-  background: rgba(56, 189, 248, 0.1);
-  box-shadow: 0 0 20px rgba(56, 189, 248, 0.2);
+  border-color: var(--club-gold);
+  background: rgba(255, 197, 75, 0.1);
 }
 .dropzone-content {
   display: flex;
@@ -1361,7 +1348,6 @@ h2 {
 }
 .dropzone-icon {
   font-size: 30px;
-  filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.5));
 }
 .dropzone-text {
   font-size: 13.5px;
@@ -1370,7 +1356,7 @@ h2 {
 }
 .dropzone-hint {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--club-muted);
 }
 .slip-preview-card {
   display: flex;
@@ -1378,9 +1364,9 @@ h2 {
   justify-content: space-between;
   gap: 16px;
   padding: 14px 18px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  border-radius: 12px;
+  background: rgba(18, 19, 19, 0.85);
+  border: 1px solid rgba(255, 197, 75, 0.3);
+  border-radius: 6px;
 }
 .image-preview-box {
   display: flex;
@@ -1429,7 +1415,7 @@ h2 {
 }
 .file-size {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--club-muted);
 }
 .button-remove-slip {
   display: inline-flex;
@@ -1443,7 +1429,7 @@ h2 {
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all .2s;
+  transition: border-color var(--quick), color var(--quick), background-color var(--quick);
   flex-shrink: 0;
 }
 .button-remove-slip:hover {
@@ -1462,42 +1448,43 @@ h2 {
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  background: rgba(56, 189, 248, 0.12);
-  color: #38bdf8;
-  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(255, 197, 75, 0.12);
+  color: var(--club-gold);
+  border: 1px solid rgba(255, 197, 75, 0.3);
   border-radius: 9999px;
   font-size: 11.5px;
   font-weight: 650;
   text-decoration: none;
-  transition: all .2s ease;
+  transition: border-color var(--quick), color var(--quick), background-color var(--quick);
   white-space: nowrap;
 }
 .slip-link-pill:hover {
-  background: rgba(56, 189, 248, 0.25);
+  background: rgba(255, 197, 75, 0.25);
   color: #ffffff;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
 }
 
 /* Walk-in Member Registration Modal */
 .walkin-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  margin:auto;
+  width:min(620px,100%);
+  max-width:100%;
+  max-height:100dvh;
+  background:transparent;
+  border:0;
+  color:var(--club-text);
   padding: 20px;
 }
+.walkin-modal-backdrop::backdrop {background:#000c}
+body:has(.walkin-modal-backdrop[open]) {overflow:hidden}
 .walkin-modal-card {
   width: 100%;
   max-width: 580px;
-  background: rgba(15, 23, 42, 0.95);
-  border: 1px solid rgba(56, 189, 248, 0.3);
-  border-radius: 20px;
+  background: rgba(18, 19, 19, 0.95);
+  border: 1px solid rgba(255, 197, 75, 0.3);
+  border-radius: 6px;
   padding: 34px 30px;
-  box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 35px rgba(56, 189, 248, 0.15);
   position: relative;
   max-height: 90vh;
   overflow-y: auto;
@@ -1522,7 +1509,7 @@ h2 {
 }
 .modal-description {
   font-size: 13px;
-  color: #94a3b8;
+  color: var(--club-muted);
   line-height: 1.6;
 }
 .cash-collected-notice {
@@ -1532,8 +1519,8 @@ h2 {
   padding: 14px 16px;
   background: rgba(16, 185, 129, 0.12);
   border: 1px solid rgba(16, 185, 129, 0.3);
-  border-radius: 12px;
-  color: #cbd5e1;
+  border-radius: 6px;
+  color: #dededb;
   font-size: 12.5px;
 }
 .cash-collected-notice strong {
@@ -1542,7 +1529,7 @@ h2 {
 .cash-collected-notice p {
   margin-top: 3px;
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--club-muted);
 }
 .modal-actions {
   display: flex;
@@ -1568,13 +1555,13 @@ h2 {
   display: grid;
   gap: 12px;
   padding: 16px;
-  background: rgba(7, 10, 19, 0.8);
+  background: rgba(8, 9, 9, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 6px;
 }
 .credentials-list dt {
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--club-muted);
   text-transform: uppercase;
   letter-spacing: .08em;
   font-weight: 700;
@@ -1587,7 +1574,7 @@ h2 {
 }
 .password-display {
   font-family: ui-monospace, SFMono-Regular, monospace;
-  color: #38bdf8 !important;
+  color: var(--club-gold) !important;
   letter-spacing: .05em;
 }
 

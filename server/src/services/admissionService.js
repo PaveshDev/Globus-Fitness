@@ -3,7 +3,7 @@ import { env } from '../config/env.js'
 import { httpError } from '../utils/index.js'
 import { isUuid } from '../validators/index.js'
 
-export async function admissionStatus(userId, client = db) {
+export async function admissionStatus(userId, client = db, excludeOrder) {
   const where = { userId, planId: 'admission', sandbox: env.payhere.sandbox }
   const select = { id: true, status: true, paidAt: true, billingAddress: true, admissionApproval: { select: { notifiedAt: true } } }
   
@@ -31,7 +31,7 @@ export async function admissionStatus(userId, client = db) {
     }
   }
 
-  const pending = await client.payment.findFirst({ where: { ...where, status: 'PENDING' }, select, orderBy: { createdAt: 'desc' } })
+  const pending = await client.payment.findFirst({ where: { ...where, status: 'PENDING', ...(excludeOrder ? {id:{not:excludeOrder}} : {}) }, select, orderBy: { createdAt: 'desc' } })
   if (pending) {
     return {
       status: 'AWAITING_VERIFICATION',
@@ -53,8 +53,8 @@ export async function admissionStatus(userId, client = db) {
   }
 }
 
-export async function enforceAdmission(userId, planId, client = db) {
-  const admission = await admissionStatus(userId, client)
+export async function enforceAdmission(userId, planId, client = db, excludeOrder) {
+  const admission = await admissionStatus(userId, client, excludeOrder)
   if (planId === 'admission' && admission.status !== 'PAYMENT_REQUIRED') {
     throw httpError(409, admission.status === 'AWAITING_VERIFICATION'
       ? 'Your payment slip has already been submitted and is awaiting admin verification.'
@@ -78,26 +78,11 @@ export async function serializable(operation) {
 
 export async function confirmAdmissionNotification(paymentId, adminId, notified) {
   if (!isUuid(paymentId) || notified !== true) throw httpError(400, 'Confirm that you sent the WhatsApp notification before unlocking membership payments.')
-  return serializable(async (tx) => {
-    const payment = await tx.payment.findUnique({ where: { id: paymentId } })
-    if (!payment || payment.planId !== 'admission' || payment.sandbox !== env.payhere.sandbox) {
-      throw httpError(409, 'Admission payment not found in the current environment.')
-    }
-    
-    // If pending slip, mark it as PAID now
-    if (payment.status === 'PENDING') {
-      await tx.payment.update({
-        where: { id: paymentId },
-        data: { status: 'PAID', paidAt: new Date() },
-      })
-    } else if (payment.status !== 'PAID') {
-      throw httpError(409, 'Only a pending or paid admission can be approved.')
-    }
-
-    return tx.admissionApproval.upsert({
-      where: { paymentId }, create: { paymentId, notifiedById: adminId }, update: {},
-      select: { paymentId: true, notifiedAt: true },
-    })
+  const { review } = await import('../agents/supervisor.js')
+  return serializable(async tx => {
+    const payment = await tx.payment.findUnique({where:{id:paymentId}})
+    if(payment?.planId!=='admission'||payment.sandbox!==env.payhere.sandbox)throw httpError(409,'Admission not found.')
+    return review(tx,paymentId,adminId,true)
   })
 }
 

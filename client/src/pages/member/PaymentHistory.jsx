@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import BankDetails from '../../components/common/BankDetails.jsx'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../../context/AuthContext.js'
 import useApi from '../../hooks/useApi.js'
@@ -11,27 +12,20 @@ import SlipUploader from '../../components/common/SlipUploader.jsx'
 import Icon from '../../components/common/Icon.jsx'
 import { createWhatsAppUrl } from '../../utils/whatsapp.js'
 
-const SAMPLE_BANK = {
-  bankName: 'Commercial Bank of Ceylon',
-  accountName: 'Globus Fitness (Pvt) Ltd',
-  accountNumber: '8009 1234 5678 9012',
-  rawAccountNumber: '8009123456789012',
-  branch: 'Colombo Main Branch (Code: 001)',
-  accountType: 'Current Account',
-  amount: 'Rs. 2,500',
-}
+
 
 export default function PaymentHistory() {
   const { user } = useAuth()
   const [search] = useSearchParams()
   const options = useApi('/payments/options')
+  const bank=options.data?.bank
+  const membership=options.data?.membership
   const [page, setPage] = useState(1)
   const history = useApi(`/payments?page=${page}`)
-  const [form, setForm] = useState({ planId: 'monthly', billingName: user.name, billingEmail: '', billingAddress: '', billingCity: '' })
+  const [form, setForm] = useState({ planId: '', billingName: user.name, billingEmail: '', billingAddress: '', billingCity: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [copied, setCopied] = useState(false)
-  const key = useRef(null)
+
   const order = search.get('order')
   const returnedPayment = history.data?.payments.find((payment) => payment.id === order)
   const returnedStatus = returnedPayment?.status
@@ -60,13 +54,7 @@ export default function PaymentHistory() {
     return () => { window.removeEventListener('focus', onFocus); if (timer) clearInterval(timer) }
   }, [admissionState, reloadOptions])
 
-  function copyAccount() {
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(SAMPLE_BANK.rawAccountNumber)
-    }
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+
 
   async function handleSlipUpload(selectedPlanId, data) {
     setBusy(true)
@@ -91,46 +79,28 @@ export default function PaymentHistory() {
   }
 
   function update(event) {
-    key.current = null
+
     setForm({ ...form, [event.target.name]: event.target.value })
     setError('')
   }
 
-  async function checkout(event) {
-    event.preventDefault()
-    if (busy || !options.data?.gateway.ready || !plan || admissionState !== 'APPROVED') return
+  async function confirmSelection(){
     setBusy(true)
-    setError('')
-    if (key.current?.planId !== plan.id) key.current = { planId: plan.id, value: crypto.randomUUID() }
-    try {
-      const result = await api('/payments/checkout', { method: 'POST', body: { ...form, planId: plan.id, idempotencyKey: key.current.value } })
-      if (!['https://sandbox.payhere.lk/pay/checkout', 'https://www.payhere.lk/pay/checkout'].includes(result.action)) throw new Error('Checkout is unavailable. Please try again.')
-      const redirect = document.createElement('form')
-      redirect.method = 'POST'
-      redirect.action = result.action
-      for (const [name, value] of Object.entries(result.fields)) {
-        const input = document.createElement('input')
-        input.type = 'hidden'
-        input.name = name
-        input.value = value
-        redirect.appendChild(input)
-      }
-      document.body.appendChild(redirect)
-      redirect.submit()
-      redirect.remove()
-      reloadHistory()
-    } catch (error) { setError(error.message); setBusy(false); if (error.status === 403 || error.status === 409) reloadOptions() }
+    try { await api("/payments/select-plan",{method:"POST",body:{planId:plan.id}});reloadOptions() } catch(err){setError(err.message)} finally {setBusy(false)}
   }
 
-  const plan = options.data?.plans.find((p) => p.id === form.planId) || options.data?.plans[0]
+
+
+  const plan = options.data?.plans.find((p) => p.id === (form.planId || membership?.selected)) || options.data?.plans[0]
   const admissionWhatsAppMessage = `Hi Globus Fitness, I have completed the admission fee payment (Rs. 2,500) and uploaded my payment slip for verification.\n\nName: ${user.name}\nPhone: +${user.phone}`
   const admissionWhatsAppUrl = createWhatsAppUrl(import.meta.env.VITE_ADMIN_WHATSAPP_NUMBER, admissionWhatsAppMessage)
 
   return (
     <section className="account-content" aria-labelledby="payments-title">
-      <h1 id="payments-title">Payments &amp; Membership</h1>
+      <h1 id="payments-title">Payments<span>.</span></h1>
       <p className="account-intro">
-        Start with your one-time admission fee. After making your bank transfer or deposit, upload your proof slip below. Once the admin verifies your slip, your membership is unlocked and your initial 30 days begin!
+        {membership?.expiry ? 'Coverage ends ' + new Date(membership.expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Colombo',dateStyle:'medium'}) + '.'
+          : 'View your payment history and submit a bank transfer receipt for review.'}
       </p>
 
       {options.data?.admission && !options.error && <AdmissionProgress admission={options.data.admission} />}
@@ -151,7 +121,7 @@ export default function PaymentHistory() {
         <section className="payment-panel" aria-labelledby="make-payment-title">
           <h2 id="make-payment-title">
             {admissionState === 'APPROVED' 
-              ? 'Select Membership Plan' 
+              ? 'Renew membership'
               : admissionState === 'AWAITING_VERIFICATION' || admissionState === 'AWAITING_ADMIN'
               ? 'Admission Slip Under Review' 
               : 'Pay Admission Fee'}
@@ -204,22 +174,22 @@ export default function PaymentHistory() {
                 <div>
                   <div className="account-notice" role="status" style={{ borderLeftColor: '#10b981', background: 'rgba(16, 185, 129, 0.12)', color: '#ffffff' }}>
                     <strong style={{ color: '#34d399', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Icon name="check" /> One-Time Admission Completed &amp; Verified
+                      <Icon name="check" /> Admission verified
                     </strong>
                     <p style={{ marginTop: '6px', color: '#cbd5e1', fontSize: '13px' }}>
-                      Your admission fee is paid for lifetime—you will <strong>never need to pay admission again</strong>. 
-                      Moving forward, your only commitment is paying your chosen monthly membership fee.
+                      Your admission is paid. Only your chosen plan fee is due.
                     </p>
                   </div>
 
                   <div className="bank-details-wrapper">
                     <div className="field-group">
-                      <label htmlFor="planId">Select Ongoing Monthly Plan</label>
+                      <label htmlFor="planId">Membership plan</label>
                       <select id="planId" name="planId" value={plan?.id || ''} onChange={update} required>
                         {options.data.plans.map((p) => (
                           <option key={p.id} value={p.id}>{p.title} — {formatPrice(p.amountMinor / 100)}</option>
                         ))}
                       </select>
+                      {plan && <button type="button" className="button button-outline" disabled={busy||membership?.selected===plan.id} onClick={confirmSelection}>{membership?.selected===plan.id?'Plan selected':'Confirm plan selection'}</button>}
                     </div>
 
                     <p className="payment-total">
@@ -227,31 +197,7 @@ export default function PaymentHistory() {
                       <strong>{plan ? formatPrice(plan.amountMinor / 100) : '—'}</strong>
                     </p>
 
-                    <div className="bank-card">
-                      <div className="bank-card-header">
-                        <Icon name="bank" />
-                        <span className="bank-title">{SAMPLE_BANK.bankName}</span>
-                        <span className="bank-type">{SAMPLE_BANK.accountType}</span>
-                      </div>
-                      <dl className="bank-data-list">
-                        <div className="bank-data-row"><dt>Account Name</dt><dd>{SAMPLE_BANK.accountName}</dd></div>
-                        <div className="bank-data-row">
-                          <dt>Account Number</dt>
-                          <dd>
-                            <div className="account-number-pill">
-                              <span>{SAMPLE_BANK.accountNumber}</span>
-                              <button type="button" className={`copy-pill-button ${copied ? 'copied' : ''}`} onClick={copyAccount}>
-                                <Icon name={copied ? 'check' : 'copy'} />
-                                <span>{copied ? 'Copied' : 'Copy'}</span>
-                              </button>
-                            </div>
-                          </dd>
-                        </div>
-                        <div className="bank-data-row"><dt>Branch</dt><dd>{SAMPLE_BANK.branch}</dd></div>
-                        <div className="bank-data-row"><dt>Amount Due</dt><dd className="bank-amount-highlight">{plan ? formatPrice(plan.amountMinor / 100) : '—'}</dd></div>
-                        <div className="bank-data-row"><dt>Reference</dt><dd>{user.name} ({plan?.title})</dd></div>
-                      </dl>
-                    </div>
+                    <BankDetails bank={bank} amount={plan && formatPrice(plan.amountMinor / 100)} reference={user.name + ' (' + plan?.title + ')'} />
 
                     {/* Upload Slip for Membership Plan */}
                     <SlipUploader 
@@ -266,57 +212,9 @@ export default function PaymentHistory() {
               ) : (
                 /* State 3: Payment Required - Initial Admission Flow */
                 <div className="bank-details-wrapper">
-                  <div className="account-notice" role="status" style={{ borderLeftColor: '#38bdf8' }}>
-                    <strong style={{ color: '#38bdf8' }}>Strictly One-Time Admission Fee</strong>
-                    <p style={{ marginTop: '4px', fontSize: '13px' }}>
-                      Every new newcomer pays the one-time admission fee of <strong>Rs. 2,500</strong> once upon joining. 
-                      You will <strong>never be charged admission again</strong>. All future renewals are for your monthly membership only.
-                    </p>
-                  </div>
+                  <p className="account-notice">Pay once for admission and your first 30 days. You can renew without paying admission again.</p>
 
-                  <div className="bank-card">
-                    <div className="bank-card-header">
-                      <Icon name="bank" />
-                      <span className="bank-title">{SAMPLE_BANK.bankName}</span>
-                      <span className="bank-type">{SAMPLE_BANK.accountType}</span>
-                    </div>
-                    <dl className="bank-data-list">
-                      <div className="bank-data-row">
-                        <dt>Account Name</dt>
-                        <dd>{SAMPLE_BANK.accountName}</dd>
-                      </div>
-                      <div className="bank-data-row">
-                        <dt>Account Number</dt>
-                        <dd>
-                          <div className="account-number-pill">
-                            <span>{SAMPLE_BANK.accountNumber}</span>
-                            <button
-                              type="button"
-                              className={`copy-pill-button ${copied ? 'copied' : ''}`}
-                              onClick={copyAccount}
-                              title="Copy account number"
-                              aria-label="Copy account number"
-                            >
-                              <Icon name={copied ? 'check' : 'copy'} />
-                              <span>{copied ? 'Copied' : 'Copy'}</span>
-                            </button>
-                          </div>
-                        </dd>
-                      </div>
-                      <div className="bank-data-row">
-                        <dt>Branch</dt>
-                        <dd>{SAMPLE_BANK.branch}</dd>
-                      </div>
-                      <div className="bank-data-row">
-                        <dt>Admission Fee</dt>
-                        <dd className="bank-amount-highlight">{SAMPLE_BANK.amount}</dd>
-                      </div>
-                      <div className="bank-data-row">
-                        <dt>Payment Remarks</dt>
-                        <dd>{user.name} (+{user.phone})</dd>
-                      </div>
-                    </dl>
-                  </div>
+                  <BankDetails bank={bank} amount="Rs. 2,500" reference={user.name + ' (+' + user.phone + ')'} />
 
                   <div className="bank-instructions">
                     <h4>How to complete your admission:</h4>

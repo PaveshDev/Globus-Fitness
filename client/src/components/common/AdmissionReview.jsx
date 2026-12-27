@@ -5,7 +5,7 @@ import { formatPrice } from '../../data/gym.js'
 import Icon from './Icon.jsx'
 
 function AdmissionRow({ payment, onConfirmed }) {
-  const [notified, setNotified] = useState(false)
+
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(null)
@@ -17,6 +17,7 @@ function AdmissionRow({ payment, onConfirmed }) {
   const whatsapp = createWhatsAppUrl(payment.user.phone, message)
 
   async function directVerify() {
+    if(!window.confirm('Have you independently verified receipt of funds?'))return
     setBusy(true)
     setError('')
     try {
@@ -30,28 +31,15 @@ function AdmissionRow({ payment, onConfirmed }) {
     }
   }
 
-  async function confirmWithWhatsApp() {
-    if (!notified || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const result = await api(`/admin/admissions/${payment.id}/confirm-notification`, { method: 'POST', body: { notified: true } })
-      setSaved(result.approval)
-      onConfirmed()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
+
 
   return (
     <tr>
-      <td>
+      <td data-label="Member">
         <strong>{payment.user.name}</strong>
         <small>+{payment.user.phone}</small>
       </td>
-      <td>
+      <td data-label="Amount & date">
         {formatPrice(payment.amountMinor / 100)}
         {payment.sandbox && <span className="test-label">Test payment</span>}
         <small>
@@ -63,7 +51,7 @@ function AdmissionRow({ payment, onConfirmed }) {
           <small style={{ color: '#38bdf8' }}>Method: {payment.provider.replace('_', ' ')}</small>
         )}
       </td>
-      <td>
+      <td data-label="Receipt">
         {hasSlip ? (
           <a href={payment.billingAddress} target="_blank" rel="noopener noreferrer" className="slip-link-pill">
             📄 View Attached Slip
@@ -72,7 +60,7 @@ function AdmissionRow({ payment, onConfirmed }) {
           <small style={{ color: '#94a3b8' }}>{payment.billingAddress || 'No file attached'}</small>
         )}
       </td>
-      <td>
+      <td data-label="Status">
         {approval ? (
           <>
             <span className="payment-status status-paid">Membership unlocked</span>
@@ -89,9 +77,11 @@ function AdmissionRow({ payment, onConfirmed }) {
           </span>
         )}
       </td>
-      <td className="admission-actions">
+      <td data-label="Action" className="admission-actions">
         {approval ? (
           <p className="payment-note">Membership active. Member can select plans.</p>
+        ) : payment.billingAddress?.startsWith('/api/uploads/') ? (
+          <p className="payment-note">Review the original and verify the reference in AI agents.</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <button 
@@ -118,7 +108,7 @@ function AdmissionRow({ payment, onConfirmed }) {
   )
 }
 
-export default function AdmissionReview({ admissions, onConfirmed, sandbox }) {
+export default function AdmissionReview({ admissions, onConfirmed }) {
   return (
     <>
       <p className="account-notice">

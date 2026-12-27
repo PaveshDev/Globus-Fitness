@@ -31,6 +31,7 @@ model User {
   role         Role      @default(MEMBER)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+  memberships AgentMembership[]
   sessions     Session[]
   payments     Payment[]
   admissionApprovals AdmissionApproval[]
@@ -78,6 +79,7 @@ model Payment {
   paidAt            DateTime?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+  receipt Receipt?
   admissionApproval AdmissionApproval?
 
   @@index([userId, createdAt])
@@ -108,5 +110,88 @@ model MediaAsset {
   cloudUrl  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+enum MemberPhase {
+  REGISTERED_UNPAID
+  ADMISSION_PENDING_VERIFICATION
+  ADMISSION_APPROVED
+  PLAN_SELECTED_PENDING_PAYMENT
+  ACTIVE_MEMBER
+  PLAN_PAYMENT_OVERDUE
+  SUSPICIOUS_REVIEW
+}
+
+model AgentMembership {
+  userId String @db.Uuid
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  sandbox Boolean
+  phase MemberPhase @default(REGISTERED_UNPAID)
+  optedAt DateTime?
+  stoppedAt DateTime?
+  inboundAt DateTime?
+  selected String?
+  selectedAt DateTime?
+  currentPlan String?
+  start DateTime?
+  expiry DateTime?
+  proofAt DateTime?
+  registeredHere Boolean @default(false)
+  @@id([userId,sandbox])
+  @@index([sandbox,phase,selectedAt])
+  @@index([sandbox,expiry])
+}
+
+model Receipt {
+  paymentId String @id @db.Uuid
+  payment Payment @relation(fields:[paymentId], references:[id], onDelete:Restrict)
+  bytes Bytes?
+  mime String?
+  digest String? @unique
+  reference String?
+  verifiedRef String? @unique
+  extraction Json?
+  warnings String[] @default([])
+  reviewedAt DateTime?
+  reviewer String? @db.Uuid
+  @@index([reference])
+}
+
+model AgentJob {
+  key String @id
+  sandbox Boolean
+  agent Int
+  kind String
+  userId String? @db.Uuid
+  payload Json
+  state String @default("pending")
+  attempts Int @default(0)
+  due DateTime @default(now())
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+  remote String? @unique
+  delivery String?
+  @@index([sandbox,state,due])
+  @@index([userId,created])
+}
+
+model AgentControl {
+  agent Int @id
+  heartbeat DateTime?
+  paused Boolean @default(false)
+}
+
+model AgentEvent {
+  id String @id @default(uuid()) @db.Uuid
+  agent Int
+  action String
+  subject String?
+  actor String?
+  created DateTime @default(now())
+  model String?
+  tokens Int @default(0)
+  reserved Int @default(0)
+  @@index([agent,created])
+  @@index([model,created])
 }
 

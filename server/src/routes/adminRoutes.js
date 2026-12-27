@@ -1,4 +1,7 @@
-import crypto from 'node:crypto'
+import { manualAdmission } from '../agents/supervisor.js'
+import { serializable } from '../services/admissionService.js'
+import { adminAgents } from '../agents/admin.js'
+import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
@@ -14,6 +17,7 @@ const router = Router()
 router.use(requireAuth, requireAdmin)
 router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next() })
 
+router.use('/agents', adminAgents)
 router.get('/payments', async (req, res) => res.json(await listPayments(null, req.query.page)))
 router.get('/admissions', async (req, res) => res.json(await listAdmissions(req.query.page)))
 
@@ -41,8 +45,7 @@ router.post('/members/walk-in', async (req, res) => {
   
   // If no password provided, auto-generate standard initial password
   if (!password) {
-    const lastDigits = phone.slice(-4)
-    password = `Globus@${lastDigits}`
+    password = randomBytes(16).toString('base64url')
   } else if (password.length < 8) {
     throw httpError(400, 'Password must be at least 8 characters long.')
   }
@@ -57,36 +60,11 @@ router.post('/members/walk-in', async (req, res) => {
   }
 
   const passwordHash = await hashPassword(password)
-  const user = await db.user.create({
-    data: { name, phone, nic, passwordHash, role: 'MEMBER' },
-    select: userSelect
+  const user = await serializable(async tx => {
+    const created=await tx.user.create({data:{name,phone,nic,passwordHash,role:'MEMBER'},select:userSelect})
+    await manualAdmission(tx,created,req.user.id)
+    return created
   })
-
-  // Create immediate Cash Admission Payment (Paid in person to admin)
-  const payment = await db.payment.create({
-    data: {
-      userId: user.id,
-      planId: 'admission',
-      description: 'Admission fee (In-Person Cash Handover)',
-      amountMinor: 250000,
-      currency: 'LKR',
-      status: 'PAID',
-      provider: 'IN_PERSON_CASH',
-      sandbox: env.payhere.sandbox,
-      idempotencyKey: crypto.randomUUID(),
-      billingName: user.name,
-      billingEmail: `${user.phone}@globusfitness.local`,
-      billingAddress: 'Cash handover received at Globus Fitness front desk',
-      billingCity: 'Gym Front Desk',
-      paidAt: new Date(),
-    },
-  })
-
-  // Approve admission immediately since cash is verified on the spot by admin
-  await db.admissionApproval.create({
-    data: { paymentId: payment.id, notifiedById: req.user.id },
-  })
-
   res.status(201).json({
     success: true,
     user,
@@ -102,46 +80,7 @@ router.post('/members/:userId/admit', async (req, res) => {
   const user = await db.user.findUnique({ where: { id: req.params.userId } })
   if (!user) throw httpError(404, 'Member not found.')
 
-  const existing = await db.payment.findFirst({
-    where: { userId: user.id, planId: 'admission', sandbox: env.payhere.sandbox },
-    orderBy: { createdAt: 'desc' }
-  })
-
-  let paymentId = existing?.id
-  if (!paymentId) {
-    const payment = await db.payment.create({
-      data: {
-        userId: user.id,
-        planId: 'admission',
-        description: 'Admission fee (Manual Admin Unlock)',
-        amountMinor: 250000,
-        currency: 'LKR',
-        status: 'PAID',
-        provider: 'ADMIN_MANUAL',
-        sandbox: env.payhere.sandbox,
-        idempotencyKey: crypto.randomUUID(),
-        billingName: user.name,
-        billingEmail: `${user.phone}@globusfitness.local`,
-        billingAddress: 'Admin Manual Confirmation',
-        billingCity: 'Colombo',
-        paidAt: new Date(),
-      },
-    })
-    paymentId = payment.id
-  } else if (existing.status !== 'PAID') {
-    await db.payment.update({
-      where: { id: paymentId },
-      data: { status: 'PAID', paidAt: new Date() }
-    })
-  }
-
-  const approval = await db.admissionApproval.upsert({
-    where: { paymentId },
-    create: { paymentId, notifiedById: req.user.id },
-    update: {},
-    select: { paymentId: true, notifiedAt: true },
-  })
-
+  const approval=await serializable(tx=>manualAdmission(tx,user,req.user.id))
   res.json({ approval })
 })
 

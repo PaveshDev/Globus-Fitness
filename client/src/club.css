@@ -448,3 +448,5 @@ body:has(.machine-preview[open]) { overflow: hidden; }
 @keyframes club-enter {
   from { opacity: 0; transform: translateY(8px); }
 }
+.auth-form .agent-consent { display:flex; gap:12px; align-items:flex-start; font-size:13px; line-height:1.6; color:var(--club-muted); }
+.auth-form .agent-consent input { width:20px; height:20px; min-height:20px; flex-shrink:0; accent-color:var(--club-gold); }

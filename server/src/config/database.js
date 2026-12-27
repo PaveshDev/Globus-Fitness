@@ -4,7 +4,8 @@ import { env } from './env.js'
 
 // Require certificate verification explicitly, including after future pg upgrades.
 const connectionUrl = new URL(env.databaseUrl)
-connectionUrl.searchParams.set('sslmode', 'verify-full')
+const localTest = process.env.NODE_ENV === 'test' && connectionUrl.hostname === '127.0.0.1'
+connectionUrl.searchParams.set('sslmode', localTest ? 'disable' : 'verify-full')
 const adapter = new PrismaPg({
   connectionString: connectionUrl.toString(),
   enableChannelBinding: true,

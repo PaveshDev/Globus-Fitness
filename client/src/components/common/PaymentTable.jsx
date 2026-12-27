@@ -19,21 +19,21 @@ export default function PaymentTable({ payments, admin = false }) {
         <tbody>
           {payments.map((payment) => (
             <tr key={payment.id}>
-              <td>
+              <td data-label="Payment">
                 <strong>{payment.description}</strong>
                 {payment.sandbox && <span className="test-label">Test payment</span>}
                 <small>Order: {payment.id}</small>
                 {payment.providerPaymentId && <small>PayHere: {payment.providerPaymentId}</small>}
               </td>
-              {admin && <td>{payment.user?.name}<small>+{payment.user?.phone}</small></td>}
-              <td>{new Date(payment.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo', dateStyle: 'medium' })}</td>
-              <td className="amount-cell">{formatPrice(payment.amountMinor / 100)}</td>
-              <td>
+              {admin && <td data-label="Member">{payment.user?.name}<small>+{payment.user?.phone}</small></td>}
+              <td data-label="Date">{new Date(payment.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo', dateStyle: 'medium' })}</td>
+              <td data-label="Amount" className="amount-cell">{formatPrice(payment.amountMinor / 100)}</td>
+              <td data-label="Status">
                 <span className={`payment-status status-${payment.status.toLowerCase()}`}>
                   {({ PENDING: 'Pending Verification', PAID: 'Paid', FAILED: 'Failed', CANCELLED: 'Cancelled', CHARGEDBACK: 'Charged back' })[payment.status] || payment.status}
                 </span>
               </td>
-              <td>
+              <td data-label="Receipt">
                 {payment.billingAddress?.startsWith('http') || payment.billingAddress?.startsWith('/api/uploads') ? (
                   <a href={payment.billingAddress} target="_blank" rel="noopener noreferrer" className="slip-link-pill">
                     📄 View Slip
