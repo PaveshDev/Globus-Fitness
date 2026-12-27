@@ -122,7 +122,7 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
         <input 
           id="slip-reference"
           type="text" 
-          placeholder="e.g. BOC Ref 994821 or Transferred via ComBank App"
+          placeholder="e.g. BOC Ref 994821"
           value={reference}
           onChange={(e) => setReference(e.target.value)}
           disabled={busy}

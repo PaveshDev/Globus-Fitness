@@ -129,13 +129,15 @@ export default function Register() {
 
           <div className="field-group">
             <label htmlFor="phone">Phone number (WhatsApp)</label>
-            <input id="phone" name="phone" type="tel" autoComplete="tel" maxLength={25} required disabled={submitting} value={form.phone} onChange={updateField} placeholder="0771234567 or +94771234567" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? 'phone-error' : undefined} />
+            <input id="phone" name="phone" type="tel" autoComplete="tel" maxLength={25} required disabled={submitting} value={form.phone} onChange={updateField} placeholder="0771234567" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? 'phone-error' : 'phone-hint'} />
+            {!errors.phone && <span className="field-hint" id="phone-hint">International format example +94771234567</span>}
             {errors.phone && <small id="phone-error">{errors.phone}</small>}
           </div>
 
           <div className="field-group">
             <label htmlFor="nic">NIC number</label>
-            <input id="nic" name="nic" type="text" maxLength={12} required disabled={submitting} value={form.nic} onChange={updateField} placeholder="200123456789 or 123456789V" aria-invalid={Boolean(errors.nic)} aria-describedby={errors.nic ? 'nic-error' : undefined} />
+            <input id="nic" name="nic" type="text" maxLength={12} required disabled={submitting} value={form.nic} onChange={updateField} placeholder="200123456789" aria-invalid={Boolean(errors.nic)} aria-describedby={errors.nic ? 'nic-error' : 'nic-hint'} />
+            {!errors.nic && <span className="field-hint" id="nic-hint">Older NICs can use the format 123456789V.</span>}
             {errors.nic && <small id="nic-error">{errors.nic}</small>}
           </div>
 

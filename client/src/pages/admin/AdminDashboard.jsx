@@ -232,7 +232,7 @@ export default function AdminDashboard() {
                       id="walkin-nic" 
                       type="text" 
                       required 
-                      placeholder="200012345678 or 981234567V"
+                      placeholder="200012345678"
                       value={walkInForm.nic}
                       onChange={(e) => setWalkInForm({ ...walkInForm, nic: e.target.value })}
                     />
@@ -244,7 +244,7 @@ export default function AdminDashboard() {
                   <input 
                     id="walkin-password" 
                     type="text" 
-                    placeholder="Leave blank to auto-generate (Globus@last4digits)"
+                    placeholder="Leave blank to generate"
                     value={walkInForm.password}
                     onChange={(e) => setWalkInForm({ ...walkInForm, password: e.target.value })}
                   />

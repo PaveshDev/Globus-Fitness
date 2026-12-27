@@ -1627,7 +1627,7 @@ h2 {
   .mobile-auth .button { flex: 1; }
   .section { padding-block: 64px; }
   .section-heading > p { max-width: 280px; }
-  .equipment-grid { gap: 24px 18px; }
+  .equipment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 18px; }
   .equipment-copy h3 { font-size: 18px; }
   .equipment-copy p { font-size: 12.5px; }
   .jersey-order-grid { gap: 32px; }
@@ -1638,6 +1638,13 @@ h2 {
   .footer-inner > p { display: none; }
   .location-grid { grid-template-columns: 1fr; gap: 26px; }
   .location-map-wrapper, .location-iframe { min-height: 340px; }
+}
+
+@media (max-width: 760px) {
+  .admission-steps { grid-template-columns: 1fr; }
+  .admission-steps li { padding: 12px 14px; color: #bac6d6; }
+  .admission-steps li + li { border-left: 0; border-top: 1px solid #ffffff17; }
+  .payment-form fieldset { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 600px) {
@@ -1681,10 +1688,29 @@ h2 {
   .account-heading { align-items: flex-start; }
   .account-heading .eyebrow { max-width: 170px; font-size: 9px; }
   .account-content h1 { font-size: 26px; }
-  .account-nav { gap: 20px; }
+  .account-name { font-size: 18px; }
+  .account-nav { justify-content: space-between; gap: 8px; margin-block: 16px 24px; }
   .account-nav a { font-size: 13px; }
-  .profile-details, .payment-form fieldset { grid-template-columns: 1fr; }
+  .profile-details { grid-template-columns: minmax(0, 1fr); }
   .payment-panel { padding: 20px 16px; }
+  .payment-total, .bank-card-header, .account-number-pill { flex-wrap: wrap; gap: 8px; }
+  .bank-data-row { flex-direction: column; align-items: flex-start; }
+  .bank-data-row dd { text-align: left; }
+  .section-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .record-filters { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 6px; }
+  .section-toolbar .button { flex: auto; min-height: 48px; padding: 6px; font-size: 12px; white-space: normal; }
+  .walkin-modal-backdrop { padding: 12px; }
+  .walkin-modal-card { padding: 20px 16px; max-height: 92dvh; }
+  .walkin-modal-form input {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    background: #090a10;
+    border: 1px solid #ffffff40;
+    border-radius: 6px;
+    font-size: 16px;
+  }
+  .modal-actions { flex-direction: column; }
 }
 
 @media (min-width: 1600px) {
