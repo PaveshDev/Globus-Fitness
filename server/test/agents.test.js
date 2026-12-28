@@ -270,3 +270,27 @@ test('production Groq check requires privacy and free plan gates and a validated
   assert.equal(await verifyProductionAI(client,{}, {...settings,AI_PRIVACY_REVIEWED:false}),'blocked')
   assert.equal(await verifyProductionAI(client,{}, {...settings,GROQ_FREE_PLAN_CONFIRMED:false}),'blocked')
 })
+
+test('chat language follows the current message and formats localized notices', async () => {
+  const { renderMessage } = await import('../src/agents/messages.js')
+  const { languageOf } = await import('../src/agents/chatCopy.js')
+  const member = {user:{name:'Sam Silva'},start:new Date('2027-01-01'),expiry:new Date('2027-01-31')}
+  for (const [lang, text, hours, receipt] of [
+    ['en','What time do you open?', 'Opening hours', 'Receipt received'],
+    ['ta','எப்போது திறக்கும்?', 'திறந்திருக்கும் நேரம்', 'ரசீது கிடைத்தது'],
+    ['si','විවෘත වේලාව', 'විවෘත වේලාවන්', 'රිසිට්පත ලැබුණා'],
+    ['singlish','Gym eka arala thiyena welaawa?', 'Gym eka arala', 'Receipt eka labuna'],
+  ]) {
+    assert.equal(languageOf(text), lang)
+    assert.ok(reply(fallback(text)).includes(hours))
+    assert.ok(renderMessage('ack',member,null,null,undefined,lang).includes(receipt))
+    const plan = {id:'monthly',title:'Monthly membership',amountMinor:250000}
+    const reminder = renderMessage('renewal', member, null, null, undefined, lang, {
+      plan, coverage: '31/01/2027 – 02/03/2027',
+    })
+    assert.match(reminder, /LKR 2,500/)
+    assert.match(reminder, /31\/01\/2027 – 02\/03\/2027/)
+    assert.doesNotMatch(reminder, /undefined|\{\w+\}/)
+    if (lang !== 'en') assert.doesNotMatch(reminder, /Monthly membership|Account holder|Renewal reminder/)
+  }
+})

@@ -3,7 +3,7 @@ import { Blocked } from './providers/dialog360Provider.js'
 import { db } from '../config/database.js'
 import { serializable } from '../services/admissionService.js'
 import { account, audit, dateText, day, enqueue, notify, period, guard, scope } from './supervisor.js'
-import { cfg, sandbox, bankText, baileys } from './config.js'
+import { cfg, sandbox, baileys } from './config.js'
 import { dispatch, incoming } from './concierge.js'
 import { extract } from './receipts.js'
 
@@ -90,14 +90,10 @@ export async function sweep(agent, now = new Date()) {
         if (!plan || (process.env.NODE_ENV === 'production' && !cfg.BILLING_CONFIRMED && plan.months > 1))
           return
         const { start, expiry } = period(now, p.expiry, plan.months)
-        const body = [
-          plan.title + ' — Rs. ' + (plan.amountMinor / 100).toLocaleString('en-US'),
-          'Next coverage — ' + dateText(start) + ' to ' + dateText(expiry),
-          bankText,
-        ].join('\n')
         await enqueue(tx, 1, 'send', 'renewal:' + userId + ':' + p.expiry.toISOString(), userId, {
           type: 'renewal',
-          body,
+          plan: { id: plan.id, title: plan.title, amountMinor: plan.amountMinor },
+          coverage: dateText(start) + ' – ' + dateText(expiry),
           expiry: p.expiry.toISOString(),
         })
       }

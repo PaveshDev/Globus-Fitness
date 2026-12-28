@@ -1,3 +1,4 @@
+import { chatNotice } from './chatNotices.js'
 import { env } from '../config/env.js'
 import { bank, bankText } from './config.js'
 import { dateText, day, scope } from './supervisor.js'
@@ -82,7 +83,7 @@ Reply STOP to unsubscribe.`,
   test: 'Hi {memberName}, this is a WhatsApp test from {gymName}.',
 }
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '')
-export function renderMessage(type, member, body, plan, greeting = greetingDefault) {
+export function renderMessage(type, member, body, plan, greeting = greetingDefault, language = 'en', payload = {}) {
   const data = {
     gymName: 'Globus Fitness Club',
     fullName: member.user?.name?.trim() || 'Member',
@@ -109,5 +110,6 @@ export function renderMessage(type, member, body, plan, greeting = greetingDefau
   data.reminder = fill(messages.reminder, data)
   if (!bank) data.reminder = 'Contact the gym for verified payment details within 48 hours of registration.'
   if (type === 'test' && body) return body
-  return messages[type] ? fill(messages[type], data) : body
+  const template = chatNotice(type, language, payload, body) || messages[type]
+  return template ? fill(template, data) : body
 }

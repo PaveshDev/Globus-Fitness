@@ -24,7 +24,7 @@ test(
       BAILEYS_SESSION_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
       BAILEYS_SESSION_ID: id,
       BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid].join(','),
-      BAILEYS_MAX_MESSAGES_PER_MINUTE: '20',
+      BAILEYS_MAX_MESSAGES_PER_MINUTE: '25',
       ENABLE_BACKGROUND_WORKERS: 'false',
       AI_ENABLED: 'false',
       PAYHERE_SANDBOX: 'true',
@@ -217,6 +217,15 @@ test(
       assert.match(pending, /Waiting for admin verification/)
       assert.doesNotMatch(pending, /Payment confirmed|private|Pay admission by|Test bank/i)
       assert.match(await ask(phone, 'When was my last payment?'), /Admission fee · LKR 2,500/)
+      assert.match(await ask(phone, 'எனது திட்டம் என்ன?'), /வணக்கம்.*\n\n.*உறுப்பினர்[\s\S]*ஒரு மாத/)
+      assert.match(await ask(phone, 'මගේ සැලසුම කුමක්ද?'), /ආයුබෝවන්[\s\S]*මාසික/)
+      assert.match(await ask(phone, 'Mage plan eka mokakda?'), /Ayubowan[\s\S]*Maasayaka/)
+      assert.match(await ask(phone, 'When does my membership expire?'), /Hi .*\n\n\*Your membership\*/)
+      assert.match(await ask(phone, 'திட்டங்கள்'), /புதுப்பிப்புத் திட்டங்கள்/)
+      const chosen = await ask(phone, '1')
+      assert.match(chosen, /நீங்கள் தேர்ந்தெடுத்த திட்டம்/)
+      assert.match(chosen, /கணக்கு எண்/)
+      assert.doesNotMatch(chosen, /Account number|Monthly membership/)
       let attempts = 0
       sock.sendMessage = async () => {
         attempts++

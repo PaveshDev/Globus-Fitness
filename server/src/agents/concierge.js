@@ -1,3 +1,4 @@
+import { wordsFor, planName, bankBlock, languageOf } from './chatCopy.js'
 import { memberAnswer, personalIntents } from './memberAnswers.js'
 export { memberReply } from './memberAnswers.js'
 import { renderMessage, getGreeting } from './messages.js'
@@ -6,54 +7,16 @@ import { hash } from './receipts.js'
 import { db } from '../config/database.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
 import { account, dateText, plans, selectPlan, enqueue, day, jobKey, scope } from './supervisor.js'
-import { bankText, cfg, sandbox, recipients, channel, baileys, dialog, recipient } from './config.js'
+import { cfg, sandbox, recipients, channel, baileys, dialog, recipient } from './config.js'
 import { download, outgoing, send } from './whatsapp.js'
 import { submit } from './receipts.js'
 import { ai } from './provider.js'
 
-const phrases = {
-  en: [
-    'Admission',
-    'Send a receipt image or PDF.',
-    'Open daily',
-    'Free weights, strength machines and cardio.',
-    'Please contact the gym team.',
-    'Choose a plan',
-  ],
-  si: [
-    'ඇතුළත් වීමේ ගාස්තුව',
-    'ගෙවීම් රිසිට්පත රූපයක් හෝ PDF ලෙස එවන්න.',
-    'දිනපතා විවෘතයි',
-    'බර, ශක්ති පුහුණු යන්ත්‍ර සහ කාඩියෝ උපකරණ ඇත.',
-    'කරුණාකර අපගේ කාර්ය මණ්ඩලය අමතන්න.',
-    'සැලසුමක් තෝරන්න',
-  ],
-  ta: [
-    'சேர்க்கைக் கட்டணம்',
-    'ரசீதைப் படம் அல்லது PDF ஆக அனுப்பவும்.',
-    'தினமும் திறந்திருக்கும்',
-    'எடைகள், வலிமைப் பயிற்சி மற்றும் கார்டியோ கருவிகள் உள்ளன.',
-    'தயவுசெய்து எங்கள் குழுவைத் தொடர்பு கொள்ளவும்.',
-    'ஒரு திட்டத்தைத் தேர்ந்தெடுக்கவும்',
-  ],
-  singlish: [
-    'Athul weeme gaasthuwa',
-    'Receipt eka photo ekak hari PDF ekak hari widihata ewanna.',
-    'Hema daama arala',
-    'Weights, strength machines saha cardio thiyenawa.',
-    'Gym team eka amathanna.',
-    'Plan ekak thoranna',
-  ],
-}
 export function fallback(text) {
-  const language = /[\u0d80-\u0dff]/.test(text)
-    ? 'si'
-    : /[\u0b80-\u0bff]/.test(text)
-      ? 'ta'
-      : /dawas|mage\b|register una|eka\b|kiyada|keeyada|welawa|kohomada|thiyenaw|kawadada|arala/i.test(text)
-        ? 'singlish'
-        : 'en'
+  const language = languageOf(text)
   const personal = intent => ({ language, intent, escalate: false })
+  if (/^(?:hello|hi|hey|good (?:morning|evening|afternoon)|ayubowan|ආයුබෝවන්|හායි|வணக்கம்|ஹாய்)[!. ]*$/i.test(text)) return personal('greeting')
+  if (/^(?:ok|🙏|👍|thanks|thank you|sthuthi|istuti|ස්තුතියි|ස්තූතියි|நன்றி)[!. 🙏]*$/iu.test(text)) return personal('thanks')
   if (/payment history|my payments\b|recent payments|past payments|ගෙවීම් ඉතිහාස|கட்டண வரலாறு/i.test(text))
     return personal('history')
   if (/last (?:successful )?payment|last paid|(?:when|how much) did i (?:last )?pay|අවසන් ගෙවීම|கடைசி கட்டணம்/i.test(text))
@@ -62,13 +25,13 @@ export function fallback(text) {
     return personal('registration')
   if (/next (?:monthly )?(?:fee|payment|due|renewal)|how much (?:do i owe|should i pay)|renewal (?:cost|fee|price)|when .*renew|ඊළඟ ගෙවීම|அடுத்த கட்டணம்/i.test(text))
     return personal('renewal')
-  if (/my (?:current )?plan|what plan am i|membership (?:start|active|valid)|when did .*start|am i active|mage plan|මගේ සැලසුම|எனது திட்டம்/i.test(text))
+  if (/my (?:current )?plan|what plan am i|membership (?:start|active|valid)|என் உறுப்பினர்|මගේ සාමාජිකත්වය|when did .*start|am i active|mage plan|මගේ සැලසුම|எனது திட்டம்/i.test(text))
     return personal('membership')
-  if (/expir|days? (left|remaining)|my membership status|කල් ඉකුත්|දින කී|காலாவதி|எத்தனை நாட்கள்|dawas kiyak/i.test(text))
+  if (/expir|days? (left|remaining)|දවස් කී|நாட்கள் மீத|iwara wenne|my membership status|කල් ඉකුත්|දින කී|காலாவதி|எத்தனை நாட்கள்|dawas kiyak/i.test(text))
     return { language, intent: 'membership', escalate: false }
-  if (/did i pay|payment status|my payment|my slip|did you receive|ගෙවීම ලැබ|பணம் கிடைத்த|payment eka/i.test(text))
+  if (/did i pay|payment status|my payment|my slip|did you receive|கட்டண நிலை|ගෙවීමේ තත්ත්වය|ගෙවීම ලැබ|பணம் கிடைத்த|payment eka/i.test(text))
     return { language, intent: 'payment', escalate: false }
-  const intent = /time|open|hours|welawa|arala|වේලා|විවෘත|நேர|திற/i.test(text)
+  const intent = /time|open|hours|wela+wa|arala|වෙලාව|திறக்கும்|වේලා|විවෘත|நேர|திற/i.test(text)
     ? 'hours'
     : /equipment|weights|cardio|උපකරණ|கருவி/i.test(text)
       ? 'equipment'
@@ -80,14 +43,17 @@ export function fallback(text) {
   return { intent, language, escalate: intent === 'help' }
 }
 export function reply({ language, intent }, menu = '') {
-  const p = phrases[language]
-  if (intent === 'hours') return p[2] + ' · 06:00 – 22:00'
-  if (intent === 'equipment') return p[3]
-  if (intent === 'plans' && menu) return p[5] + '\n' + menu
-  if (['plans', 'admission'].includes(intent)) return p[0] + ' · LKR 2,500\n' + bankText + '\n' + p[1]
-  return p[4]
+  const w = wordsFor(language)
+  if (intent === 'greeting') return '👋 ' + w.greeting
+  if (intent === 'thanks') return w.thanks
+  if (intent === 'hours') return '🕒 *' + w.hours + '*\n\n' + w.daily + ' · 06:00 – 22:00'
+  if (intent === 'equipment') return '🏋️ *' + w.equipment + '*\n\n' + w.gear
+  if (intent === 'plans' && menu) return '📋 *' + w.menu + '*\n\n' + menu + '\n\n' + w.choose
+  if (['plans', 'admission'].includes(intent))
+    return '*' + w.admission + '* · LKR 2,500\n\n' + bankBlock(language) + '\n\n' + w.receipt
+  return w.help
 }
-async function menuFor(userId, client = db) {
+async function menuFor(userId, client = db, language = 'en') {
   if ((await admissionStatus(userId, client)).status !== 'APPROVED') return {}
   const rows = await client.plan.findMany({
     where: { active: true, id: { in: plans }, currency: 'LKR' },
@@ -95,8 +61,8 @@ async function menuFor(userId, client = db) {
   })
   const choices = rows.map((p) => ({
     id: String(plans.indexOf(p.id) + 1),
-    title: p.title.slice(0, 24),
-    description: 'LKR ' + p.amountMinor / 100,
+    title: baileys ? planName(p, language) : planName(p, language).slice(0, 24),
+    description: 'LKR ' + (p.amountMinor / 100).toLocaleString('en-US'),
   }))
   return { choices, menu: choices.map((p) => p.id + '. ' + p.title + ' · ' + p.description).join('\n') }
 }
@@ -117,14 +83,14 @@ export async function incoming(job) {
   if (payload.unsupportedMedia)
     return enqueue(db, 1, 'send', key, userId, {
       type: 'reply',
-      body: 'Please upload your receipt on the Payments page. This test chat cannot open files.',
+      notice: 'upload',
     })
   if (payload.media) {
     if ((await admissionStatus(userId)).status === 'APPROVED' && !p.selected) {
       await enqueue(db, 1, 'human', key, userId, { reason: 'Receipt received without plan selection' })
       await enqueue(db, 1, 'send', key, userId, {
         type: 'reply',
-        body: 'Please select a plan and resend your receipt.',
+        notice: 'resend',
       })
       return
     }
@@ -159,20 +125,24 @@ export async function incoming(job) {
     !/\d|@|password|secret|token|nic|account|https?:|pin\b/i.test(text) &&
     !text.toLowerCase().includes(p.user.name.toLowerCase())
   const local = fallback(text)
+  if (/^(?:ok|👍|🙏)$/iu.test(text) && history[0]?.payload.language)
+    local.language = history[0].payload.language
   const restricted = /\[redacted\]|\b(?:nic|password|pin|secret|token|friend|someone else|another member|other members?|all customers|all members)\b|\w[’']s (?:membership|plan|payment)|මිතුර|நண்ப/i.test(text)
   const prediction =
-    safe && !restricted && !personalIntents.includes(local.intent) &&
+    safe && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks'].includes(local.intent) &&
     (await ai.converse(
       text,
       history.reverse().map((h) => h.payload.intent),
     ))
   const answer = prediction || local
+  if (local.language !== 'en' || /\b(?:my|when|what|how|please|does|is|are|have|can)\b/i.test(text))
+    answer.language = local.language
   if (restricted || /refund|dispute|fraud|complaint|manager|human|scam|wrong payment/i.test(text)) answer.escalate = true
   if (answer.escalate || ['unknown', 'help'].includes(answer.intent)) {
     await enqueue(db, 1, 'human', key, userId, { reason: 'Customer needs help' })
     answer.intent = 'help'
   }
-  const { menu, choices } = answer.intent === 'plans' ? await menuFor(userId) : {}
+  const { menu, choices } = answer.intent === 'plans' ? await menuFor(userId, db, answer.language) : {}
   const intent = answer.intent === 'plans' && !menu ? 'admission' : answer.intent
   await serializable(async (tx) => {
     await enqueue(tx, 1, 'context', key, userId, answer)
@@ -196,7 +166,8 @@ export function admissionMessageAllowed(job, member, admission) {
 }
 
 export async function dispatch(job, client = db) {
-  const { type, choices, intent, language } = job.payload
+  const { type, choices, intent, notice } = job.payload
+  let { language } = job.payload
   let { body } = job.payload
   const member = job.userId
     ? await client.agentMembership.findUnique({
@@ -278,6 +249,16 @@ export async function dispatch(job, client = db) {
   )
     throw new Blocked('stale-approval')
   const menu = type === 'approval' && !dialog && !baileys ? await menuFor(job.userId, client) : {}
+  // Number-only selections and asynchronous notifications inherit recent, consented chat language.
+  if (baileys && !language && job.userId && (notice || !['welcome', 'test', 'reply'].includes(type))) {
+    const recent = await client.agentJob.findFirst({
+      where: { userId: job.userId, sandbox, kind: 'context', key: { startsWith: scope },
+        created: { gte: new Date(Math.max(+member.optedAt || 0, Date.now() - cfg.AI_RETENTION_DAYS * day)) } },
+      select: { payload: true }, orderBy: { created: 'desc' },
+    })
+    language = recent?.payload.language || 'en'
+  }
+  if (notice) body = wordsFor(language)[notice]
   // Read current, sender-scoped facts only at delivery. Never send these fields to Groq.
   if (type === 'reply' && (personalIntents.includes(intent) || intent === 'admission')) {
     if (!job.userId || !member.optedAt || member.stoppedAt) return null
@@ -293,6 +274,7 @@ export async function dispatch(job, client = db) {
       body,
       plan,
       (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
+      language, job.payload,
     ),
     choices || (menu.choices?.length ? menu.choices : null),
     job.payload.template,

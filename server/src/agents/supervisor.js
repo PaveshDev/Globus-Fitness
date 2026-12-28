@@ -115,6 +115,7 @@ export async function selectPlan(tx, userId, planId) {
   const event = await audit(tx, 4, 'plan.' + planId, userId)
   await enqueue(tx, 1, 'send', 'selection:' + event.id, userId, {
     type: 'selection',
+    plan: { id: plan.id, title: plan.title, amountMinor: plan.amountMinor },
     planId,
     body: plan.title + ' · LKR ' + plan.amountMinor / 100,
   })
