@@ -32,7 +32,7 @@ if (baileys && cfg.WHATSAPP_ENABLED && cfg.BAILEYS_AUTO_RECONNECT) {
     connection.restore().catch(() => console.warn('WhatsApp session unavailable. Check configuration.'))
   void restore()
   restoreTimer = setInterval(() => {
-    if (connection.status().state === 'standby') void restore()
+    if (['standby', 'waiting-for-owner', 'pairing-required'].includes(connection.status().state)) void restore()
   }, 30000)
   restoreTimer.unref()
 }

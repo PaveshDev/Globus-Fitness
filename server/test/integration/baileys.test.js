@@ -34,7 +34,7 @@ test(
     })
     const { default: app } = await import('../../src/app.js')
     const { db } = await import('../../src/config/database.js')
-    const { acquire } = await import('../../src/agents/providers/baileysSessionStore.js')
+    const { acquire, idleState } = await import('../../src/agents/providers/baileysSessionStore.js')
     const { connection } = await import('../../src/agents/providers/baileysConnection.js')
     const { receiveBatch, receipts, remoteId } = await import('../../src/agents/providers/baileysProvider.js')
     const { processOne } = await import('../../src/agents/worker.js')
@@ -62,7 +62,9 @@ test(
       for (let i = 0; i < 30; i++) if (!(await processOne())) return
     }
     try {
+      assert.equal(await idleState(), 'pairing-required')
       const store = await acquire()
+      assert.equal(await idleState(), 'waiting-for-owner')
       assert.equal(await acquire(), null)
       const bytes = randomBytes(32)
       await Promise.all([
@@ -78,7 +80,12 @@ test(
       assert.deepEqual((await restored.state.keys.get('session', ['s'])).s, bytes)
       assert.equal((await restored.state.keys.get('lid-mapping', ['lid'])).lid, 'secret-map')
       await assert.rejects(store.renew())
-      await restored.release(false, true)
+      await restored.release(false)
+      assert.equal(await idleState(), 'standby')
+      assert.equal(await acquire(db, id, true), null)
+      const resumed = await acquire()
+      await resumed.release(false, true)
+      assert.equal(await idleState(), 'pairing-required')
       assert.equal((await db.whatsAppSession.findUnique({ where: { id } })).auth, null)
       const register = async (number, whatsappConsent) => {
         const r = await post('/auth/register', {

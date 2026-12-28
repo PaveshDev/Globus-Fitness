@@ -1,6 +1,6 @@
 import makeWASocket, { Browsers } from 'baileys'
 import QRCode from 'qrcode'
-import { acquire } from './baileysSessionStore.js'
+import { acquire, idleState } from './baileysSessionStore.js'
 import { receiveBatch, receipts, pn } from './baileysProvider.js'
 import { cfg, baileys } from '../config.js'
 import { Blocked } from './dialog360Provider.js'
@@ -126,7 +126,7 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
     const store = await claim(undefined, undefined, automatic && !pair)
     if (!store) {
       if (automatic && !pair) {
-        state = 'standby'
+        state = await idleState()
         return
       }
       throw httpError(409, 'Another instance owns this connection.')
@@ -170,7 +170,9 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
     const current = (active = { sock, store, since, listeners: [], until: Date.now() + 40000 })
     const fail = () =>
       serial(async () => {
-        if (active === current) await close('session-error')
+        if (active !== current) return
+        if (!pending && cfg.BAILEYS_AUTO_RECONNECT) return disconnected(current, 408)
+        await close('session-error')
       }).catch(() => {})
     const on = (event, fn) => {
       const handler = (value) => {
@@ -196,7 +198,7 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
     current.expiry = setTimeout(
       () =>
         serial(
-          () => current === active && (pair ? close('timed-out', false, true) : disconnected(current, 408)),
+          () => current === active && (pending ? close('timed-out', false, true) : disconnected(current, 408)),
         ).catch(fail),
       pair ? 120000 : cfg.BAILEYS_CONNECTION_TIMEOUT_MS + 5000,
     )
@@ -207,7 +209,10 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
         if (active !== current) return
         if (event.connection === 'close')
           return disconnected(current, event.lastDisconnect?.error?.output?.statusCode)
-        if (event.isNewLogin) challenge = null
+        if (event.isNewLogin) {
+          challenge = null
+          pending = null
+        }
         if (event.connection === 'open') {
           challenge = null
           pending = null

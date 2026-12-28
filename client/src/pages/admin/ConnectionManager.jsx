@@ -19,7 +19,17 @@ export default function ConnectionManager({ info, compact = false }) {
   const [method, setMethod] = useState('connect')
   const online = session.state === 'connected'
   const disabled = session.state === 'disabled'
-  const locked = disabled || busy
+  const waiting = session.state === 'waiting-for-owner'
+  const locked = disabled || busy || waiting
+  const needsLink = ['pairing-required', 'logged-out', 'timed-out', 'unlink-on-phone', 'pairing'].includes(session.state)
+  const restoring = ['connecting', 'reconnecting'].includes(session.state)
+  const label = {
+    'waiting-for-owner': 'Another server is using WhatsApp. Retrying automatically.',
+    standby: 'Saved session available',
+    'pairing-required': 'Link the gym phone',
+    connected: session.name ? 'Connected · ' + session.name : 'Connected',
+    disabled: 'Disabled on the server',
+  }[session.state] || session.state.replaceAll('-', ' ')
   function update(data) {
     setSession(safeStatus(data))
     setError('')
@@ -57,12 +67,7 @@ export default function ConnectionManager({ info, compact = false }) {
     const timer = setTimeout(() => setChallenge(null), Math.max(0, challenge.expires - Date.now()))
     return () => clearTimeout(timer)
   }, [challenge])
-  useEffect(
-    () => () => {
-      if (pairing.current) api(path + '/cancel', { method: 'POST', body: {} }).catch(() => {})
-    },
-    [],
-  )
+  // Only an explicit cancellation should interrupt a phone being linked.
   async function act(command) {
     if (
       command === 'logout' &&
@@ -106,16 +111,23 @@ export default function ConnectionManager({ info, compact = false }) {
       {compact ? <>
         <div>
           <h2>WhatsApp</h2>
-          <p role="status">{online ? session.name || 'Connected' : disabled ? 'Disabled on the server' : session.state === 'standby' ? 'Device not linked' : session.state.replaceAll('-', ' ')}</p>
+          <p role="status">{label}</p>
         </div>
-        {online ? <span>+{session.phone}</span> :
-          <button type="button" className="button button-outline button-small" disabled={locked} onClick={()=>act('connect')}>
-            <Icon name="chat" />{busy ? 'Connecting…' : 'Show QR code'}
-          </button>}
+        {online ? <span>+{session.phone}</span> : !disabled && (
+          <button
+            type="button"
+            className="button button-outline button-small"
+            disabled={busy}
+            onClick={() => act(waiting || restoring ? 'refresh' : needsLink ? 'connect' : 'reconnect')}
+          >
+            <Icon name="chat" />
+            {busy ? 'Checking…' : waiting || restoring ? 'Refresh status' : needsLink ? 'Show QR code' : 'Reconnect'}
+          </button>
+        )}
         {error && <p role="alert">{error}</p>}
       </> : <>
       <div className="wa-identity">
-        <strong role="status">{session.state.replaceAll('-', ' ')}</strong>
+        <strong role="status">{label}</strong>
         {online && (
           <span>
             {session.name} {session.phone && '+' + session.phone}
@@ -132,7 +144,7 @@ export default function ConnectionManager({ info, compact = false }) {
       {session.state === 'unlink-on-phone' && (
         <p>Local session cleared. Remove the linked device in WhatsApp on the gym phone.</p>
       )}
-      {!online && (
+      {needsLink && (
         <div className="wa-pairing-options">
           <button disabled={locked} onClick={() => act('connect')}>
             Connect WhatsApp
@@ -159,7 +171,7 @@ export default function ConnectionManager({ info, compact = false }) {
         <button disabled={busy} onClick={() => act('refresh')}>
           Refresh status
         </button>
-        <button disabled={locked} onClick={() => act('reconnect')}>
+        <button disabled={locked || restoring || online || needsLink} onClick={() => act('reconnect')}>
           Reconnect
         </button>
         <button disabled={locked} onClick={() => act('disconnect')}>

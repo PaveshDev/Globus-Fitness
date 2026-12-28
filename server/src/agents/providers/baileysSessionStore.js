@@ -23,6 +23,15 @@ export function unseal(bytes, context) {
   )
 }
 
+// Read only metadata when automatic restoration cannot claim the session.
+export async function idleState(client = db, id = cfg.BAILEYS_SESSION_ID) {
+  const [row] = await client.$queryRaw`SELECT "auth" IS NOT NULL AS saved,
+    "owner" IS NOT NULL AND "leaseUntil" > clock_timestamp() AS busy
+    FROM "WhatsAppSession" WHERE "id"=${id}`
+  if (row?.busy) return 'waiting-for-owner'
+  return row?.saved ? 'standby' : 'pairing-required'
+}
+
 // A fresh owner token fences each socket generation, including callbacks from an old socket.
 export async function acquire(client = db, id = cfg.BAILEYS_SESSION_ID, restoreOnly = false) {
   const owner = randomUUID()

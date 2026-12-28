@@ -8,6 +8,8 @@ Baileys is an unofficial WhatsApp Web client. Linking a device gives the process
 
 The Node 24 API runs one WhatsApp provider. The existing registration services, membership states, manual payment review, seven agents, Groq and PayHere remain in place. The AI concierge cannot approve payments. The worker reads durable AgentJob rows for the current payment environment, provider, messaging mode and session ID. Other providers' outbound messages are never replayed through Baileys. The WhatsAppSession table holds an encrypted Baileys authentication snapshot, a renewable 60-second lease and restoration state. A new owner must claim the lease before opening a socket. Writes require a current unexpired owner token. The owner renews every 15 seconds. Session keys, binary Signal records and queued media descriptors use Node AES-256-GCM with independent random nonces and context binding. The session key is never sent to the browser.
 
+When Render owns the gym account, set BAILEYS_AUTO_RECONNECT=false on any local development server sharing the database and keep it true on Render. Restart the local server after this change. A waiting server checks for ownership every 30 seconds. Website logout does not unlink WhatsApp. Use Reconnect for a saved session and scan a QR only when linking is required.
+
 Use a single long-running API instance for the socket, admin controls and worker. The lease prevents concurrent ownership, but QR challenges and control commands are process-local. Multiple instances behind a load balancer would need owner-aware routing for pairing and control. A large account should be load-tested because each key write persists the whole encrypted snapshot.
 
 ## Installation and migration
