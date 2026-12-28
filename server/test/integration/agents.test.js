@@ -27,7 +27,7 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
   const { default: app } = await import('../../src/app.js')
   const { db } = await import('../../src/config/database.js')
   const { cfg } = await import('../../src/agents/config.js')
-  const { sweep, processOne } = await import('../../src/agents/worker.js')
+  const { sweep, processOne, schedule } = await import('../../src/agents/worker.js')
   const { day, account } = await import('../../src/agents/supervisor.js')
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -127,7 +127,16 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
       assert.equal((await member()).phase, 'ADMISSION_PENDING_VERIFICATION')
       assert.equal((await fetch(base + '/uploads/' + id)).status, 401)
       assert.equal((await fetch(base + '/uploads/' + id, { headers: { cookie: admin.cookie } })).status, 200)
+      const createdAt = new Date(Date.now() - day)
+      await db.user.update({ where: { id: user.id }, data: { createdAt } })
+      cfg.ENABLE_DESTRUCTIVE_CLEANUP = true
+      cfg.CLEANUP_DRY_RUN = false
+      await sweep(2, new Date(+createdAt + 2 * day))
+      assert.equal((await member()).phase, 'ADMISSION_PENDING_VERIFICATION')
+      cfg.CLEANUP_DRY_RUN = true
       assert.equal((await approve(id)).status, 200)
+      assert.equal(+(await member()).start, +createdAt)
+      assert.equal(+(await member()).expiry, +createdAt + 30 * day)
       assert.equal((await member()).phase, 'ADMISSION_APPROVED')
       assert.equal((await select()).status, 200)
       const duplicate = await upload('monthly', proof)
@@ -153,12 +162,20 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
     })
     await t.test('watchdog dry-run then cleanup only eligible records', async () => {
       const unpaid = await register('9475' + phone.slice(4))
-      const future = new Date(Date.now() + 4 * day)
+      const future = new Date(+new Date(unpaid.createdAt) + 2 * day)
       await sweep(2, future)
       assert.ok(await db.user.findUnique({ where: { id: unpaid.id } }))
       cfg.ENABLE_DESTRUCTIVE_CLEANUP = true
       cfg.CLEANUP_DRY_RUN = false
-      await sweep(2, future)
+      await sweep(2, new Date(+future - 1))
+      assert.ok(await db.user.findUnique({ where: { id: unpaid.id } }))
+      await schedule(future)
+      assert.equal(await db.session.count({ where: { userId: unpaid.id } }), 0)
+      assert.equal(await db.agentJob.count({ where: { userId: unpaid.id } }), 0)
+      assert.equal(await db.agentMembership.count({ where: { userId: unpaid.id } }), 0)
+      assert.equal((await fetch(base + '/auth/me', { headers: { cookie: unpaid.cookie } })).status, 401)
+      assert.ok(await db.user.findUnique({ where: { id: admin.id } }))
+      assert.ok(await register('9475' + phone.slice(4)))
       assert.equal(await db.user.findUnique({ where: { id: unpaid.id } }), null)
       assert.ok(await member())
     })

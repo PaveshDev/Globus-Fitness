@@ -15,7 +15,7 @@ export default function MembershipSection() {
         <div className="club-admission">
           <div>
             <h3>One-time admission <span>{formatPrice(admissionFee)}</span></h3>
-            <p>Your first 30 days start when you pay. Gym equipment and lockers are included. You only pay admission once, even if you take a break.</p>
+            <p>Your first 30 days start at registration. Pay and submit your receipt within 48 hours. Gym equipment and lockers are included. You only pay admission once, even if you take a break.</p>
           </div>
           <Link to="/register" className="button button-primary">Register &amp; pay admission<Icon name="arrow" /></Link>
         </div>

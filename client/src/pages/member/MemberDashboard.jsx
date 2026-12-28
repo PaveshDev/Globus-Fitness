@@ -31,7 +31,7 @@ function MembershipSummary() {
       <div className="admission-start">
         <div>
           <h1 id="profile-title">Admission due<span>.</span></h1>
-          <p className="account-intro">Hi {user.name.split(' ')[0]}, your first 30 days are included in the one-time admission fee. Deposit Rs. 2,500 at the bank or transfer it using your banking app.</p>
+          <p className="account-intro">Hi {user.name.split(' ')[0]}, your first 30 days start on your registration date. Pay the one-time Rs. 2,500 admission fee and send your receipt within 48 hours to keep your account.</p>
           <BankDetails bank={data.bank} amount="Rs. 2,500" reference={user.phone} />
         </div>
         <div className="admission-next">
@@ -58,7 +58,7 @@ function MembershipSummary() {
     reviewing || pending
       ? 'The gym team will confirm your payment after review.'
       : !approved
-        ? 'Your one-time admission of Rs. 2,500 includes your first 30 days.'
+        ? 'Your one-time admission of Rs. 2,500 covers 30 days from registration.'
         : expiry
           ? (active ? 'Current coverage ends ' : 'Coverage ended ') + date + '.'
           : 'Choose a plan to continue training.'

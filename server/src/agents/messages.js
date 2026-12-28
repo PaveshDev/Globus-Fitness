@@ -1,28 +1,82 @@
+import { env } from '../config/env.js'
 import { bank, bankText } from './config.js'
-import { dateText, scope } from './supervisor.js'
+import { dateText, day, scope } from './supervisor.js'
 
 // Editable freeform copy only. Provider-approved templates are separate.
 export const greetingKey = scope + 'registration-greeting'
-export const greetingDefault = 'Hi {memberName} 👋 Your registration is complete.'
+export const greetingDefault = 'Hi {memberName}! 👋\n\nCongratulations on taking the first step towards a stronger you! Your registration is complete.\n\nWe’re excited to welcome you to the Globus Fitness family. 💪'
 export async function getGreeting(client) {
   const row = await client.agentJob.findUnique({ where: { key: greetingKey }, select: { payload: true } })
   return row?.payload?.text || greetingDefault
 }
 export const messages = {
-  welcome:
-    '🏋️ *Welcome to {gymName}!*\n\n{greeting}\n\n{reminder}\n\n📍 Akkaraipattu, Sri Lanka\n*Show up. Get stronger.*\nReply STOP to unsubscribe.',
-  reminder:
-    'Your one-time admission fee of {amount} includes your first 30 days. Pay by deposit or bank transfer.\n\n{bankDetails}\n\nUpload your receipt on your dashboard or send it to the gym on WhatsApp{adminPhone}. Our team will verify the payment before activation.',
-  approval:
-    '✅ *Payment confirmed!*\n\nHi {memberName} 👋 Welcome to {gymName}! We verified your {amount} admission payment.\n\nMembership starts on {startDate} and expires on {expiryDate}.\nYour first 30 days are active.\n\n*Show up. Get stronger.*',
+  welcome: `🏋️ *WELCOME TO GLOBUS FITNESS CLUB!*
+
+{greeting}
+
+📋 *Membership details*
+One-time admission fee — {amount}
+Coverage — 30 days from registration
+Status — Awaiting payment
+
+{reminder}
+
+📍 Akkaraipattu, Sri Lanka
+Open daily | 6 AM – 10 PM
+
+*SHOW UP. GET STRONGER.* 🔥
+— Team Globus Fitness Club
+
+Reply STOP to unsubscribe.`,
+  reminder: `🏦 *Bank payment details*
+Bank — {bankName}
+Account holder — {accountHolder}
+Account number — {accountNumber}
+
+📌 *How to activate your membership*
+1️⃣ Pay by bank deposit or transfer within 48 hours of registration{deadline}.
+2️⃣ Reply here with your receipt or upload it at {dashboard}
+3️⃣ Our team will verify your payment and activate your membership.
+
+If you’ve already submitted your receipt, please wait for verification. No additional payment is required.
+
+Unpaid registrations without a receipt are removed after 48 hours.`,
+  approval: `✅ *Payment confirmed!*
+
+Hi {memberName}! 👋 We’ve verified your admission payment.
+
+🎉 *You’re officially a soldier of Globus Fitness Club!*
+
+Your fitness journey starts now. Let’s make every workout count! 💪
+
+📋 *Your membership details*
+Name — {fullName}
+Amount paid — {amount}
+Payment status — Verified
+Membership status — Active
+Start date — {startDate}
+Expiry date — {expiryDate}
+Duration — 30 days from registration
+
+🔔 We’ll remind you three days before expiry. Admission is a one-time fee. To keep training, just renew your membership.
+
+View your membership and payments at {dashboard}
+
+📍 Akkaraipattu, Sri Lanka
+Open daily | 6 AM – 10 PM
+
+*YOUR GOALS. OUR COMMITMENT.*
+*SHOW UP. GET STRONGER.* 🔥
+— Team Globus Fitness Club
+
+Reply STOP to unsubscribe.`,
   rejected: 'We could not verify your payment. Please contact the gym before resubmitting.',
   ack: '📄 *Payment receipt received*\nHi {memberName}, our team will check your receipt and confirm membership after verification. Thank you for your patience.',
   selection: 'Selected {body}. {bankDetails} Please send the receipt.',
   activation: 'Membership confirmed. {body}',
-  renewal: '{body}',
+  renewal: '🔔 *Membership renewal reminder*\n\nHi {memberName}! Your membership expires on {expiryDate}. Admission is already paid.\n\n{body}\n\nRenew at {dashboard}\nReply STOP to unsubscribe.',
   upcoming: 'Hi {memberName}, your {membershipPlan} expires on {expiryDate} in {remainingDays} days.',
   expired: 'Your membership expired on {expiryDate}. Contact the gym to renew.',
-  expiry: 'Your registration window has expired. You may register again anytime.',
   overdue: 'Your selected plan payment is overdue. Please contact the gym.',
   admin: 'Gym team follow-up needed. {body}',
   test: 'Hi {memberName}, this is a WhatsApp test from {gymName}.',
@@ -31,6 +85,13 @@ export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => val
 export function renderMessage(type, member, body, plan, greeting = greetingDefault) {
   const data = {
     gymName: 'Globus Fitness Club',
+    fullName: member.user?.name?.trim() || 'Member',
+    dashboard: env.clientOrigin.replace(/\/$/, '') + '/member',
+    deadline: member.user?.createdAt
+      ? ' (by ' + new Date(+member.user.createdAt + 2 * day).toLocaleString('en-GB', {
+          timeZone: 'Asia/Colombo', dateStyle: 'medium', timeStyle: 'short',
+        }) + ' Sri Lanka time)'
+      : '',
     memberName: member.user?.name?.trim().split(/\s+/)[0] || 'there',
     membershipPlan: plan?.title || member.currentPlan,
     amount: plan && 'Rs. ' + (plan.amountMinor / 100).toLocaleString('en-US'),
@@ -46,6 +107,7 @@ export function renderMessage(type, member, body, plan, greeting = greetingDefau
   }
   data.greeting = fill(greeting, data)
   data.reminder = fill(messages.reminder, data)
+  if (!bank) data.reminder = 'Contact the gym for verified payment details within 48 hours of registration.'
   if (type === 'test' && body) return body
   return messages[type] ? fill(messages[type], data) : body
 }

@@ -13,13 +13,21 @@ export function dueForRenewal(expiry, now) {
 }
 export async function sweep(agent, now = new Date()) {
   const before = (n) => new Date(+now - n * day)
+  // Never remove a paid account or an unreviewed transfer. Failed admission attempts
+  // are eligible only after any attached evidence has been reviewed.
+  const unpaidAttempt = {
+    sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] },
+    OR: [{ receipt: null }, { receipt: { reviewedAt: { not: null } } }],
+  }
   const where =
     agent === 2
       ? {
           registeredHere: true,
           phase: 'REGISTERED_UNPAID',
           proofAt: null,
-          user: { role: 'MEMBER', createdAt: { lt: before(3) }, payments: { none: {} } },
+          start: null,
+          expiry: null,
+          user: { role: 'MEMBER', createdAt: { lte: before(2) }, payments: { every: unpaidAttempt } },
         }
       : agent === 6
         ? { phase: 'PLAN_SELECTED_PENDING_PAYMENT', proofAt: null, selectedAt: { lt: before(7) } }
@@ -33,22 +41,22 @@ export async function sweep(agent, now = new Date()) {
       await guard(tx, agent)
       const p = await tx.agentMembership.findFirst({
         where: { userId, sandbox, ...where },
-        include: { user: { select: { phone: true } } },
       })
       if (!p) return
       if (agent === 2) {
         if (await tx.agentMembership.count({ where: { userId, sandbox: !sandbox } })) return
         if (await tx.agentJob.count({ where: { userId, kind: 'incoming', state: { not: 'done' } } })) return
         if (!cfg.ENABLE_DESTRUCTIVE_CLEANUP || cfg.CLEANUP_DRY_RUN) return audit(tx, 2, 'cleanup.dry-run')
-        if (p.optedAt && !p.stoppedAt)
-          await enqueue(tx, 1, 'send', 'expiry:' + userId, null, {
-            type: 'expiry',
-            phone: p.user.phone,
-            optedAt: p.optedAt.toISOString(),
-            inboundAt: p.inboundAt?.toISOString() || null,
-          })
+        const jobs = await tx.agentJob.findMany({ where: { userId }, select: { key: true } })
+        const attempts = await tx.payment.findMany({ where: { userId, ...unpaidAttempt }, select: { id: true } })
+        const ids = attempts.map(row => row.id)
+        if (ids.length) {
+          await tx.receipt.deleteMany({ where: { paymentId: { in: ids }, reviewedAt: { not: null } } })
+          await tx.payment.deleteMany({ where: { userId, id: { in: ids }, ...unpaidAttempt } })
+        }
+        // Session and AgentMembership cascade on User deletion. Never queue the deleted phone.
         await tx.agentJob.deleteMany({ where: { userId } })
-        await tx.agentEvent.deleteMany({ where: { subject: userId } })
+        await tx.agentEvent.deleteMany({ where: { subject: { in: [userId, ...ids, ...jobs.map(job => job.key)] } } })
         await tx.user.delete({ where: { id: userId } })
         await audit(tx, 2, 'registration.expired')
       } else if (agent === 6) {
@@ -75,25 +83,18 @@ export async function sweep(agent, now = new Date()) {
         p.phase !== 'SUSPICIOUS_REVIEW' &&
         !(p.selected && p.proofAt)
       ) {
+        if (!p.optedAt || p.stoppedAt) return
         const plan = await tx.plan.findFirst({
           where: { id: p.selected || p.currentPlan, active: true, currency: 'LKR' },
         })
         if (!plan || (process.env.NODE_ENV === 'production' && !cfg.BILLING_CONFIRMED && plan.months > 1))
           return
         const { start, expiry } = period(now, p.expiry, plan.months)
-        const body =
-          'Renew ' +
-          plan.title +
-          ' by ' +
-          dateText(p.expiry) +
-          ' · LKR ' +
-          plan.amountMinor / 100 +
-          '. Next coverage ' +
-          dateText(start) +
-          ' – ' +
-          dateText(expiry) +
-          '. ' +
-          bankText
+        const body = [
+          plan.title + ' — Rs. ' + (plan.amountMinor / 100).toLocaleString('en-US'),
+          'Next coverage — ' + dateText(start) + ' to ' + dateText(expiry),
+          bankText,
+        ].join('\n')
         await enqueue(tx, 1, 'send', 'renewal:' + userId + ':' + p.expiry.toISOString(), userId, {
           type: 'renewal',
           body,
@@ -108,10 +109,14 @@ export async function schedule(now = new Date()) {
     create: { agent: 0, heartbeat: now },
     update: { heartbeat: now },
   })
-  for (const agent of [2, 6, 5]) {
+  // Check the deadline on each worker heartbeat without accumulating minute jobs.
+  const cleanup = cfg.ENABLE_DESTRUCTIVE_CLEANUP && !cfg.CLEANUP_DRY_RUN
+  for (const agent of cleanup ? [6, 5] : [2, 6, 5]) {
     const slot = agent === 5 && !baileys ? Math.floor((+now - 9000000) / day) : Math.floor(+now / 3600000)
     await enqueue(db, agent, 'sweep', (baileys ? scope : '') + agent + ':' + slot, null)
   }
+  if (cleanup && !(await db.agentControl.count({ where: { paused: true, agent: { in: [0, 2] } } })))
+    await sweep(2, now).catch(() => console.error('Unpaid registration cleanup failed. Retrying next minute.'))
   const old = new Date(+now - cfg.AI_RETENTION_DAYS * day)
   await db.agentJob.updateMany({
     where: {

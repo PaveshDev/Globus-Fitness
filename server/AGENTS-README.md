@@ -19,9 +19,37 @@ Only after confirming a free-only organization set GROQ_FREE_PLAN_CONFIRMED and 
 Run `node server/scripts/check-groq.js --languages` only on a verified free organization and staging database. It sends synthetic phrases and records usage, taking about three minutes. Require native-speaker review of English, Sinhala, Tamil and Singlish, including slang, disputes and mixed-language questions. The offline suite checks deterministic responses only. Both AI_ALLOW_REAL_RECEIPTS and AI_PRIVACY_REVIEWED must remain false until documented approval for real financial data. The server never trusts a customer-supplied synthetic flag.
 
 ## WhatsApp
-The default provider is [Baileys in disabled test mode](../BAILEYS_SETUP.md). For the optional 360dialog Sandbox, set WHATSAPP_PROVIDER=360dialog and WHATSAPP_MODE=sandbox. Follow [the sandbox guide](../360DIALOG_SETUP.md) for configuration and limitations. The following Meta instructions apply only with WHATSAPP_PROVIDER=meta.
+Use the [Baileys setup guide](../BAILEYS_SETUP.md) for the gym. Only add the variables below if switching to an alternate provider.
+
+### Optional 360dialog sandbox
+
+Set WHATSAPP_PROVIDER=360dialog and WHATSAPP_MODE=sandbox. Register a consenting sandbox recipient, configure the private webhook with server/scripts/dialog-webhook.js and set prior usage before enabling workers. Use test data only. Keep live sending disabled.
+
+```env
+DIALOG360_API_KEY=
+DIALOG360_BASE_URL=https://waba-sandbox.360dialog.io
+DIALOG360_SANDBOX_RECIPIENT=
+DIALOG360_BSUID=
+DIALOG360_PRIOR_USAGE=0
+DIALOG360_WEBHOOK_SECRET=
+DIALOG360_WEBHOOK_URL=https://globus-fitness-api.onrender.com/api/whatsapp/360dialog/webhook
+WHATSAPP_TEMPLATES_ENABLED=false
+```
 
 ### Optional Meta WhatsApp Cloud API
+
+Set WHATSAPP_PROVIDER=meta and add the following server variables.
+
+```env
+WHATSAPP_ACCESS_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_BUSINESS_ACCOUNT_ID=
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN=
+WHATSAPP_GRAPH_API_VERSION=
+WHATSAPP_TEST_RECIPIENTS=
+WHATSAPP_TEMPLATES_ENABLED=false
+```
 
 Use the official [Meta setup](https://developers.facebook.com/docs/whatsapp/cloud-api/get-started). Choose the Meta **test** sender and verify your personal phone as a test recipient. Set WHATSAPP_MODE=test, WHATSAPP_ENABLED=true, test phone number ID, WABA ID, app secret, server token and the supported Graph version including v. Set a unique verification token and WHATSAPP_TEST_RECIPIENTS to comma-separated 94-prefixed digits without spaces or plus signs. Keep live and template sends disabled. No bulk sender is provided.
 
@@ -49,9 +77,9 @@ All require Meta approval before use. Submit en_US templates with one body place
 
 - Agent 0 coordinates registration, payment decisions and state changes. Existing Payment and AdmissionApproval rows remain authoritative. AgentMembership stores selection and coverage separately per sandbox. Reconcile historical coverage before enabling reminders. Existing records are never mass-backfilled or made cleanup candidates.
 - Agent 1 processes opt-in messages, signed media, interactive selections and exact replies 1–4. Unrecognized or disputed requests create manager cases. Admin staff use the displayed contact and the approved support channel, then resolve the case.
-- Agent 2 checks hourly. Cleanup requires both ENABLE_DESTRUCTIVE_CLEANUP=true and CLEANUP_DRY_RUN=false. Only eligible new member registrations older than 72 hours with no payments, other environment membership or unprocessed messages qualify. A single transaction rechecks eligibility, queues an expiry notice where consent exists, removes the abandoned registration and records a minimal event. Never enable without explicit authorization and a tested backup.
+- Agent 2 checks every minute when ENABLE_BACKGROUND_WORKERS=true, ENABLE_DESTRUCTIVE_CLEANUP=true and CLEANUP_DRY_RUN=false. At 48 hours it removes unpaid member registrations and login sessions, including rejected or cancelled admission attempts. Pending evidence, paid accounts, cross-environment records and unprocessed inbound messages are protected. With cleanup disabled the hourly check only logs eligibility.
 - Agent 3 stores new receipts in PostgreSQL, accessible through authenticated owner/admin downloads. Maximum 10 MiB, 16 MP for images. Single-page PDFs are rasterized locally in a time-limited worker. Multi-page, encrypted, malformed, unavailable or uncertain results stay manual. Only one resized JPEG goes to Groq per extraction. Verify the bank ledger independently, then enter the actual transaction reference. Duplicate files cannot be approved. Review warnings even when the extracted amount matches. Rejection does not remove existing paid days. Legacy Cloudinary links are not migrated.
-- Agent 4 enforces admission first. The site includes 30 days with admission. The PDF also describes separate first billing. Confirm before production. INITIAL_START defaults to approval, with payment or registration as alternatives. For manual slips payment time is the recorded approval time. Further monthly purchases add 30 days from the later of approval or existing expiry. PLAN_DURATION=calendar clamps 3, 6 and 12 months to the destination month end in Colombo. fixed uses 90, 180 and 365 days. Multi-month production approval requires BILLING_CONFIRMED. Expiry is exclusive. Check actual expiry and admission approval for access, never phase alone.
+- Agent 4 enforces admission first. Approval unlocks the first 30 days counted from registration. Further monthly purchases add 30 days from the later of approval or existing expiry. PLAN_DURATION=calendar clamps 3, 6 and 12 months to the destination month end in Colombo. fixed uses 90, 180 and 365 days. Multi-month production approval requires BILLING_CONFIRMED. Expiry is exclusive. Check actual expiry and admission approval for access, never phase alone.
 - Agent 5 uses 08:00 Asia/Colombo with catch-up until expiry and a unique member/expiry key. Agent 6 flags proof-free selections after seven days and opens a priority manager case without terminating remaining coverage.
 - Jobs are leased in PostgreSQL. Keep an always-running Node process for the worker, since a sleeping host cannot run at 08:00. A restart schedules the latest due sweep. Pause stops new claims, not in-flight operations. Review failed or uncertain sends before retrying. Monitor heartbeat, queues, warnings and token budgets. Restrict database and backup access. Retention applies to conversation payloads, not financial evidence or audit history. Define financial retention, malware scanning, monitoring and incident procedures before production.
 
@@ -60,42 +88,3 @@ All require Meta approval before use. Submit en_US templates with one body place
 Run `npm run lint`, `npm run build`, `npm test` and `npm run prisma:validate -w server`. For integration tests use an **empty isolated** local database named globus_agents_test at 127.0.0.1 with NODE_ENV=test, both URLs explicitly set, synthetic JWT_SECRET, sandbox enabled and all external sending and inference off. Apply migrations and seed plans as above. Run `npm run test:integration -w server`. Tests exercise deletion inside that disposable database. Never point tests at Neon production. The local Cloudinary test uses original image fixtures and mocked delivery.
 
 Before release confirm migration compatibility and rollback on a branch, verified bank details, plan rules, historical coverage, least-privilege runtime role, backup recovery, provider account eligibility, privacy review, recipient consent, multilingual accuracy, signed sandbox webhooks, template approval, quotas and a worker that stays awake. Deploy backend only after approved migration. Keep secrets exclusively on Render. Vercel continues to use same-origin /api. No automatic production deployment is part of setup.
-
-## Implementation file inventory
-
-- `client/src/pages/admin/AgentPanel.jsx`
-- `client/src/pages/admin/agents.css`
-- `server/AGENTS-README.md`
-- `server/prisma/migrations/202612270001_agents/migration.sql`
-- `server/scripts/check-groq.js`
-- `server/scripts/seed-plans.js`
-- `server/src/agents/admin.js`
-- `server/src/agents/concierge.js`
-- `server/src/agents/config.js`
-- `server/src/agents/provider.js`
-- `server/src/agents/receipts.js`
-- `server/src/agents/render.js`
-- `server/src/agents/supervisor.js`
-- `server/src/agents/whatsapp.js`
-- `server/src/agents/worker.js`
-- `server/test/agents.test.js`
-- `server/test/integration/agents.test.js`
-- `README.md`
-- `client/src/club.css`
-- `client/src/components/common/AdmissionReview.jsx`
-- `client/src/pages/admin/AdminDashboard.jsx`
-- `client/src/pages/auth/Register.jsx`
-- `client/src/pages/member/PaymentHistory.jsx`
-- `package-lock.json`
-- `server/.env.example`
-- `server/package.json`
-- `server/prisma/schema.prisma`
-- `server/src/app.js`
-- `server/src/config/database.js`
-- `server/src/routes/adminRoutes.js`
-- `server/src/routes/paymentRoutes.js`
-- `server/src/server.js`
-- `server/src/services/admissionService.js`
-- `server/src/services/authService.js`
-- `server/src/services/paymentService.js`
-- `server/test/integration/api.test.js`

@@ -179,9 +179,7 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   const approval = initial
     ? await tx.admissionApproval.create({ data: { paymentId: id, notifiedById: adminId } })
     : { paymentId: id }
-  const anchor = initial
-    ? { approval: now, registration: pay.user.createdAt, payment: pay.paidAt || now }[cfg.INITIAL_START]
-    : now
+  const anchor = initial ? pay.user.createdAt : now
   if (!initial && plan.months > 1 && process.env.NODE_ENV === 'production' && !cfg.BILLING_CONFIRMED)
     throw httpError(409, 'Confirm the duration policy first.')
   const { start, expiry } = period(anchor, initial ? null : p.expiry, initial ? 1 : plan.months)

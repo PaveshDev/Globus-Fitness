@@ -9,12 +9,12 @@ React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL throug
 - Registration saves name, normalized Sri Lankan phone number, NIC, and a salted scrypt password hash. Phone and NIC are unique. Server validation applies independently of the browser.
 - Login uses an HttpOnly, SameSite cookie with a one-day signed token and a database session. Logout revokes the session. Production cookies require HTTPS.
 - Members can view their profile and their own payment history. Admission must be paid first; membership checkout stays locked until an admin confirms sending the admission notification on WhatsApp. Admins can view paginated member, admission, and payment records.
-- All 13 original photos in `Image/` are uploaded as actual binary files to Cloudinary. The frontend loads the verified originals directly from Cloudinary using `client/src/data/imageManifest.json`. PostgreSQL keeps asset IDs, public IDs, delivery URLs, filenames, MIME types, SHA-256 checksums, and sizes. Legacy database bytes are cleared only after downloading and verifying the Cloudinary original. Original local files and existing frontend copies are preserved. Generated screenshots, build output, and dependency assets are not imported.
+- All 13 original photos in `Image/` are uploaded as actual binary files to Cloudinary. The frontend loads the verified originals directly from Cloudinary using `client/src/data/imageManifest.json`. PostgreSQL keeps asset IDs, public IDs, delivery URLs, filenames, MIME types, SHA-256 checksums, and sizes. Legacy database bytes are cleared only after downloading and verifying the Cloudinary original. The originals are kept for image sync and integration tests. Generated screenshots, build output, and dependency assets are not imported.
 - Five database payment options use the supplied prices: admission LKR 2,500; monthly LKR 2,500; 3 months LKR 7,000; 6 months LKR 12,000; annual LKR 25,000. Admission is a separate payment.
 - PayHere checkout creates a pending order with a server-selected price. Signed notifications verify merchant, amount, currency, and order before updating payment status. Duplicate notifications are idempotent; late callbacks cannot downgrade paid or charged-back records.
 - Payment records retain billing name/email/address/city, amount in integer minor units, currency, description, gateway reference, sandbox flag, status, and timestamps. Raw card details, CVV, passwords, and merchant secrets are never returned or stored in payment records.
 
-PayHere is prepared but **not activated** until merchant credentials and a public callback URL are configured. No account is automatically made an administrator. Membership activation/expiry rules, recurring billing, refund automation, account recovery, and the remaining scaffolded pages are outside this implementation.
+PayHere is prepared but **not activated** until merchant credentials and a public callback URL are configured. No account is automatically made an administrator. Recurring billing, refund automation and account recovery are outside this implementation.
 
 ## Local development
 
@@ -58,7 +58,7 @@ npm run build
 
 The sync verifies every remote original by downloading it and comparing byte length and SHA-256. It reuses unchanged uploads, safely resumes a partial run, updates Neon metadata, and writes the public manifest only when all originals are verified. Commit/deploy the generated `client/src/data/imageManifest.json` along with the application. When adding a new image, reference its filename in the relevant component/data source.
 
-At runtime the deployed frontend reads images directly from Cloudinary's HTTPS CDN. It does not need the original `Image/` folder, the old `client/src/assets/gym/` copies, Cloudinary upload credentials, or an API request to display these images. The existing `/api/images/:filename` endpoints remain compatible by redirecting to Cloudinary. Account and payment features still require Express and Neon.
+At runtime the deployed frontend reads images directly from Cloudinary's HTTPS CDN. It does not need the original `Image/` folder, Cloudinary upload credentials, or an API request to display these images. The existing `/api/images/:filename` endpoints remain compatible by redirecting to Cloudinary. Account and payment features still require Express and Neon.
 
 ## Enable PayHere Lite
 

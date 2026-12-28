@@ -45,7 +45,6 @@ const config = z.object({
     .transform((v) => v === 'true'),
   PLAN_DURATION: z.enum(['calendar', 'fixed']).default('calendar'),
   BILLING_CONFIRMED: flag,
-  INITIAL_START: z.enum(['approval', 'payment', 'registration']).default('approval'),
 })
 export const cfg = config.parse(process.env)
 export const sandbox = env.payhere.sandbox

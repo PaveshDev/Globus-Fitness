@@ -124,6 +124,8 @@ test(
       assert.equal(sent.length, 1)
       assert.equal(sent[0].jid, phone + '@s.whatsapp.net')
       assert.match(sent[0].content.text, /Test bank/)
+      assert.match(sent[0].content.text, /48 hours/)
+      assert.doesNotMatch(sent[0].content.text, /soldier/)
       const outbound = () => db.agentJob.findUnique({ where: { remote: remoteId(phone, 'out1') } })
       assert.equal((await outbound()).delivery, 'accepted')
       const key = { id: 'out1', remoteJid: sent[0].jid, fromMe: true }
@@ -163,6 +165,8 @@ test(
       await drain()
       assert.equal(sent.length, 2)
       assert.match(sent[1].content.text, /Payment confirmed/)
+      assert.match(sent[1].content.text, /officially a soldier of Globus Fitness Club/)
+      assert.match(sent[1].content.text, /one-time fee/)
       await enqueue(db, 1, 'send', 'late', user.id, { type: 'welcome' })
       await drain()
       assert.equal(sent.length, 2)

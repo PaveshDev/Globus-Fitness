@@ -34,7 +34,7 @@ function registrationFixture() {
     payment: {
       findFirst: () => payment?.admissionApproval ? payment : null,
       create: ({ data }) => {
-        payment = { ...data, id: 'p1', currency: 'LKR', user: {}, plan: { amountMinor: 250000 },
+        payment = { ...data, id: 'p1', currency: 'LKR', user: { createdAt: new Date(Date.now() - day) }, plan: { amountMinor: 250000 },
           receipt: data.receipt ? { ...data.receipt.create, warnings: [] } : null }
         return payment
       },
@@ -219,4 +219,24 @@ test('single-page PDF renders locally, damaged PDF fails closed', async () => {
   const jpeg = await render(validateFile(Buffer.from(pdf), 'application/pdf'))
   assert.ok(jpeg?.length)
   assert.equal(await render({ mime: 'application/pdf', bytes: Buffer.from(header) }), null)
+})
+
+test('December registration, January reminder and expiry use exact 30-day periods', () => {
+  const first = period(new Date('2026-12-20T02:30:00Z'), null, 1)
+  assert.equal(first.expiry.toISOString(), '2027-01-19T02:30:00.000Z')
+  assert.equal(first.remind.toISOString(), '2027-01-16T02:30:00.000Z')
+  assert.equal(dueForRenewal(first.expiry, first.remind), true)
+  assert.equal(dueForRenewal(first.expiry, first.expiry), false)
+})
+
+test('payment welcome uses registration dates and names without asking for another admission', async () => {
+  const { renderMessage } = await import('../src/agents/messages.js')
+  const start = new Date('2026-12-20T02:30:00Z')
+  const member = { user: { name: 'Sam Silva', createdAt: start }, ...period(start, null, 1) }
+  const text = renderMessage('approval', member, null, { amountMinor: 250000 })
+  assert.match(text, /Sam Silva/)
+  assert.match(text, /soldier of Globus Fitness Club/)
+  assert.match(text, /20\/12\/2026/)
+  assert.match(text, /19\/01\/2027/)
+  assert.doesNotMatch(text, /\{\w+\}/)
 })

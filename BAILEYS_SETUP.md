@@ -27,7 +27,6 @@ WHATSAPP_PROVIDER=baileys
 WHATSAPP_ENABLED=false
 WHATSAPP_MODE=test
 WHATSAPP_LIVE_SEND_ENABLED=false
-WHATSAPP_TEMPLATES_ENABLED=false
 BAILEYS_SESSION_ID=globus-fitness
 BAILEYS_SESSION_ENCRYPTION_KEY=
 BAILEYS_AUTO_RECONNECT=true
@@ -61,7 +60,7 @@ Only perform the following after explicit approval to link a device and send a r
 
 AI agents shows the current account, connection state, last connection, worker status, recent receipts, queue counts and recent delivery activity. Refresh the dashboard for updated counts. Edit the freeform registration greeting with {memberName} and {gymName}. Verified payment instructions and amounts are generated separately by server/src/agents/messages.js. The test editor applies to one message only.
 
-Queued work is revalidated after reconnection. Pending means waiting and processing means claimed. Accepted means the local send returned an ID. Sent, delivered and read require provider events and are cumulative milestones. Read receipts may be absent. An uncertain send can already have arrived. Inspect the recipient chat before taking any action. The worker does not automatically resend uncertain attempts. Failed or suppressed jobs can reflect opt-out, recipient mismatch, expired validity or changed payment state. The rate cap defers requests before sending. Reminder timing uses Asia/Colombo. Keep destructive cleanup disabled and in dry run.
+Queued work is revalidated after reconnection. Pending means waiting and processing means claimed. Accepted means the local send returned an ID. Sent, delivered and read require provider events and are cumulative milestones. Read receipts may be absent. An uncertain send can already have arrived. Inspect the recipient chat before taking any action. The worker does not automatically resend uncertain attempts. Failed or suppressed jobs can reflect opt-out, recipient mismatch, expired validity or changed payment state. The rate cap defers requests before sending. Reminder timing uses Asia/Colombo. For automatic removal of unpaid registrations after 48 hours, review the eligibility rules in server/AGENTS-README.md and set ENABLE_DESTRUCTIVE_CLEANUP=true and CLEANUP_DRY_RUN=false.
 
 Temporary failures use bounded backoff. A restart-required event reopens a socket with the saved session. Replaced, invalid, restricted or logged-out states stop automatic retries. Inspect Linked devices on the phone, the database connection and the encryption key. Do not bypass restrictions. If another process owns the lease, wait for shutdown or lease expiry. A standby instance does not pair on its own.
 
@@ -79,4 +78,4 @@ Only after separate approval and account-policy review should a production backe
 
 Run `npm test`, `npm run lint`, `npm run build` and `npm run prisma:validate -w server`. For integration tests use NODE_ENV=test and both database URLs on 127.0.0.1 with the disposable database named globus_agents_test. Apply migrations, seed plans and run `npm run test:integration -w server` or from the root `node --test --test-concurrency=1 server/test/integration/*.test.js`. Use synthetic data only. Test doubles exercise the socket and delivery events. They cannot validate real WhatsApp authentication, account availability or actual handset delivery.
 
-To roll back, stop workers, disconnect or log out, disable WhatsApp and restart all instances. Set WHATSAPP_PROVIDER=360dialog and WHATSAPP_MODE=sandbox per [360dialog setup](360DIALOG_SETUP.md), or WHATSAPP_PROVIDER=meta and WHATSAPP_MODE=test per [Meta setup](server/AGENTS-README.md). Configure only the chosen provider. Inspect that provider's outstanding jobs before reenabling anything. Leave the additive session table intact. Never run different providers on overlapping deployments.
+To roll back, stop workers, disconnect or log out, disable WhatsApp and restart all instances. Set WHATSAPP_PROVIDER=360dialog and WHATSAPP_MODE=sandbox per [360dialog setup](server/AGENTS-README.md#optional-360dialog-sandbox), or WHATSAPP_PROVIDER=meta and WHATSAPP_MODE=test per [Meta setup](server/AGENTS-README.md). Configure only the chosen provider. Inspect that provider's outstanding jobs before reenabling anything. Leave the additive session table intact. Never run different providers on overlapping deployments.

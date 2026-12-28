@@ -179,7 +179,7 @@ export async function dispatch(job, client = db) {
   const member = job.userId
     ? await client.agentMembership.findUnique({
         where: account(job.userId),
-        include: { user: { select: { phone: true, name: true } } },
+        include: { user: { select: { phone: true, name: true, createdAt: true } } },
       })
     : job.payload
   if (!member || (member.optedAt && new Date(member.optedAt) > job.created && type !== 'expiry')) return null
@@ -202,7 +202,7 @@ export async function dispatch(job, client = db) {
       member.phase === 'SUSPICIOUS_REVIEW')
   )
     return null
-  if (baileys && type === 'welcome' && Date.now() - Number(job.created) >= 3 * day) return null
+  if (type === 'welcome' && Date.now() >= Number(member.user.createdAt || job.created) + 2 * day) return null
   if (
     baileys &&
     type === 'activation' &&

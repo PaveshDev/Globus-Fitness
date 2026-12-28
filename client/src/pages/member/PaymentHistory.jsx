@@ -213,7 +213,7 @@ export default function PaymentHistory() {
               ) : (
                 /* State 3: Payment Required - Initial Admission Flow */
                 <div className="bank-details-wrapper">
-                  <p className="account-notice">Pay once for admission and your first 30 days. You can renew without paying admission again.</p>
+                  <p className="account-notice">Pay within 48 hours. Admission covers your first 30 days from registration. You can renew without paying admission again.</p>
 
                   <BankDetails bank={bank} amount="Rs. 2,500" reference={user.name + ' (+' + user.phone + ')'} />
 
@@ -223,7 +223,7 @@ export default function PaymentHistory() {
                       <li>Transfer <strong>Rs. 2,500</strong> using your mobile banking app, online banking, or ATM/CDM cash deposit.</li>
                       <li>Include your <strong>name or phone number</strong> in the remarks/reference.</li>
                       <li>Send your receipt on WhatsApp or upload it below.</li>
-                      <li>Our admin will verify your slip and activate your 30-day membership!</li>
+                      <li>Your membership starts on your registration date once our team verifies your slip.</li>
                     </ol>
                   </div>
 

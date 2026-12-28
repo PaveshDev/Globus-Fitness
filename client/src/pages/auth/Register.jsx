@@ -118,7 +118,7 @@ export default function Register() {
         <div className="auth-copy">
           <p className="eyebrow">MEMBER REGISTRATION</p>
           <h1>Join Globus Fitness</h1>
-          <p>Complete your profile, add your WhatsApp number, and create a secure password to get started.</p>
+          <p>Your first 30 days start when you register. Pay the one-time Rs. 2,500 admission fee and submit your receipt within 48 hours. Unpaid accounts without a receipt are removed automatically.</p>
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -176,4 +176,3 @@ export default function Register() {
     </section>
   )
 }
-
