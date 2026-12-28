@@ -134,6 +134,30 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
       await sweep(2, new Date(+createdAt + 2 * day))
       assert.equal((await member()).phase, 'ADMISSION_PENDING_VERIFICATION')
       cfg.CLEANUP_DRY_RUN = true
+      const { ai } = await import('../../src/agents/provider.js')
+      const { extract } = await import('../../src/agents/receipts.js')
+      const mock = t.mock.method(ai, 'extract', async () => ({
+        reference: 'SYN8402', sender: 'Test Sender', bank: 'Sample Bank', amount: 2500,
+        currency: 'LKR', date: '2026-01-02', time: '10:15', status: 'Successful', warnings: [], uncertain: false,
+      }))
+      const saved = { ...cfg }
+      try {
+        cfg.AI_ENABLED = true
+        cfg.AI_ALLOW_REAL_RECEIPTS = false
+        await extract(id)
+        assert.equal(mock.mock.callCount(), 0)
+        cfg.AI_PRIVACY_REVIEWED = true
+        cfg.AI_ALLOW_REAL_RECEIPTS = true
+        await extract(id)
+        assert.equal(mock.mock.callCount(), 1)
+        const row = await db.receipt.findUnique({ where: { paymentId: id }, include: { payment: true } })
+        assert.equal(row.extraction.reference, 'SYN8402')
+        assert.equal(row.payment.status, 'PENDING')
+        assert.equal(row.reviewedAt, null)
+      } finally {
+        Object.assign(cfg, saved)
+        mock.mock.restore()
+      }
       assert.equal((await approve(id)).status, 200)
       assert.equal(+(await member()).start, +createdAt)
       assert.equal(+(await member()).expiry, +createdAt + 30 * day)

@@ -11,7 +11,7 @@ Object.assign(process.env, {
   WHATSAPP_TEST_RECIPIENTS: '94770000000,94770000001',
 })
 const { period, day, registered, manualAdmission } = await import('../src/agents/supervisor.js')
-const { validateFile, validateExtraction, render } = await import('../src/agents/receipts.js')
+const { validateFile, validateExtraction, render, readReceipt } = await import('../src/agents/receipts.js')
 const { fallback, reply, admissionMessageAllowed, dispatch } = await import('../src/agents/concierge.js')
 const { dueForRenewal } = await import('../src/agents/worker.js')
 const { cfg, models } = await import('../src/agents/config.js')
@@ -165,7 +165,7 @@ test('mocked synthetic vision, malformed input, mismatched currency and quota fa
     reference: 'SYN123',
     currency: 'LKR',
     date: '2026-01-01',
-    sender: null,
+    sender: 'Sample Sender',
     status: 'successful',
     time: null,
     amount: 2500,
@@ -179,9 +179,15 @@ test('mocked synthetic vision, malformed input, mismatched currency and quota fa
   const input = [
     { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },
   ]
-  assert.deepEqual(await m.api.extract(input), data)
+  assert.deepEqual(await readReceipt(validateFile(bytes, 'image/png'), m.api), data)
+  const content = m.calls[0].messages[1].content
+  assert.equal(content[0].type, 'text')
+  assert.ok(content[1].image_url.url.startsWith('data:image/jpeg;base64,'))
+  assert.equal(await readReceipt({ bytes: Buffer.from('bad'), mime: 'image/png' }, m.api), null)
+  assert.equal(m.calls.length, 1)
   assert.equal(m.calls[0].model, models.vision)
   assert.deepEqual(validateExtraction(data, 250000), [])
+  assert.ok(validateExtraction({ ...data, sender: null }, 250000).length)
   assert.ok(validateExtraction({ ...data, currency: 'USD' }, 250000).length)
   assert.equal(receiptSchema.safeParse({ ...data, amount: 'wrong' }).success, false)
   const limited = mock(Object.assign(Error(), { status: 429 }))

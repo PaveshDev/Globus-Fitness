@@ -120,6 +120,7 @@ export function validateExtraction(result, expected) {
     result.uncertain ||
     !normalizeRef(result.reference) ||
     !result.bank ||
+    !result.sender ||
     !result.date ||
     !/^\d{4}-\d{2}-\d{2}$/.test(result.date) ||
     !Number.isFinite(Date.parse(result.date)) ||
@@ -137,16 +138,22 @@ export function validateExtraction(result, expected) {
     warnings.push('amount or currency mismatch')
   return warnings
 }
+// Both the synthetic diagnostic and the authorized worker use the same bounded image path.
+export async function readReceipt(file, provider = ai) {
+  const image = await render(file).catch(() => null)
+  if (!image || image.length >= 2500000) return null
+  return provider.extract([
+    { type: 'text', text: 'Extract the visible transaction fields from this image as JSON.' },
+    { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },
+  ])
+}
+
 export async function extract(id) {
   const receipt = await db.receipt.findUnique({ where: { paymentId: id }, include: { payment: true } })
   if (!receipt || receipt.reviewedAt) return
   let result = null
   if (cfg.AI_ENABLED && cfg.AI_ALLOW_REAL_RECEIPTS && cfg.AI_PRIVACY_REVIEWED) {
-    const image = await render({ bytes: receipt.bytes, mime: receipt.mime }).catch(() => null)
-    if (image && image.length < 2500000)
-      result = await ai.extract([
-        { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },
-      ])
+    result = await readReceipt({ bytes: receipt.bytes, mime: receipt.mime })
   }
   await serializable(async (tx) => {
     const reference = normalizeRef(result?.reference) || receipt.reference
