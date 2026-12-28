@@ -183,6 +183,12 @@ adminAgents.get('/', async (req, res) => {
     heartbeat,
     healthy: !!heartbeat && now - heartbeat < 180000,
     ai: cfg.AI_ENABLED,
+    receiptAI: cfg.AI_ENABLED && cfg.AI_ALLOW_REAL_RECEIPTS && cfg.AI_PRIVACY_REVIEWED,
+    productionAI: await db.agentEvent.findFirst({
+      where: { agent: 1, action: { startsWith: 'groq.production.' } },
+      select: { action: true, created: true },
+      orderBy: { created: 'desc' },
+    }),
     mode: cfg.WHATSAPP_ENABLED ? cfg.WHATSAPP_MODE : 'off',
     sandbox,
     whatsapp: {

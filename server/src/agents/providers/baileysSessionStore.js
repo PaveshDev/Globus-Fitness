@@ -75,7 +75,7 @@ export async function acquire(client = db, id = cfg.BAILEYS_SESSION_ID, restoreO
       restore: row.restore,
     }
   } catch {
-    await release(false)
+    await release(row.restore)
     throw Error('Session unavailable')
   }
 }

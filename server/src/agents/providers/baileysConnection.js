@@ -88,7 +88,12 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
       failed = true
     }
     await current.store.flush().catch(() => {})
-    await current.store.release(restore, forget)
+    try {
+      await current.store.release(restore, forget)
+    } catch (error) {
+      if (restore) state = 'connection-error'
+      throw error
+    }
     if (failed && logout) state = 'unlink-on-phone'
   }
   function schedule(delay) {
@@ -103,6 +108,7 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
   }
   async function disconnected(current, code) {
     if (current !== active) return
+    console.warn('WhatsApp connection closed', Number.isInteger(code) ? code : 'unknown')
     if (terminal.has(code)) {
       pending = null
       return close(terminal.get(code), false, code === 401)
@@ -110,8 +116,11 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
     const restart = code === 515
     const allowed =
       !stopping && (restart || cfg.BAILEYS_AUTO_RECONNECT) && retryCount < cfg.BAILEYS_MAX_RECONNECT_ATTEMPTS
+    const linked = !pending || restart
     if (restart || !allowed) pending = null
-    await close(allowed ? 'reconnecting' : 'disconnected', allowed && !pending)
+    // Slow retries use the database lease and must survive a process restart.
+    const resume = linked && !stopping && (allowed || cfg.BAILEYS_AUTO_RECONNECT)
+    await close(allowed ? 'reconnecting' : resume ? 'retry-wait' : 'disconnected', resume)
     if (allowed) {
       retryCount++
       schedule(restart ? 100 : Math.min(60000, 1000 * 2 ** (retryCount - 1)))
@@ -163,8 +172,8 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
         emitOwnEvents: false,
       })
     } catch {
-      await store.release(false)
       state = 'connection-error'
+      await store.release(linked && store.restore)
       throw httpError(503, 'Unable to initialize WhatsApp.')
     }
     const current = (active = { sock, store, since, listeners: [], until: Date.now() + 40000 })
@@ -297,7 +306,15 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
         } else throw httpError(400, 'Unknown connection action.')
         return status(admin)
       }),
-    restore: () => serial(() => start(null, true)),
+    restore: () => serial(async () => {
+      if (active || stopping || state === 'reconnecting') return
+      try {
+        await start(null, true)
+      } catch (error) {
+        state = 'connection-error'
+        throw error
+      }
+    }),
     shutdown: () =>
       serial(async () => {
         stopping = true

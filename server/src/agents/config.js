@@ -104,12 +104,20 @@ function requireKeys(...keys) {
   for (const key of keys) if (!process.env[key]?.trim()) throw Error('Missing ' + key)
 }
 if (Object.values(models).some((id) => !id.trim())) throw Error('Missing model ID')
-if (cfg.AI_ENABLED) {
-  requireKeys('GROQ_API_KEY')
-  if (!cfg.GROQ_FREE_PLAN_CONFIRMED) throw Error('Verify a free-only Groq organization before enabling AI')
+export const aiBlock = !cfg.AI_ENABLED
+  ? 'disabled'
+  : !process.env.GROQ_API_KEY?.trim()
+    ? 'missing-key'
+    : !cfg.GROQ_FREE_PLAN_CONFIRMED
+      ? 'free-plan-unconfirmed'
+      : !cfg.AI_PRIVACY_REVIEWED
+        ? 'privacy-unconfirmed'
+        : null
+if (aiBlock) {
+  cfg.AI_ENABLED = false
+  if (aiBlock !== 'disabled') console.warn('Groq unavailable', aiBlock, 'Using local replies and manual review.')
 }
-if (cfg.AI_ALLOW_REAL_RECEIPTS && !cfg.AI_PRIVACY_REVIEWED)
-  throw Error('Receipt processing requires privacy review')
+if (!cfg.AI_PRIVACY_REVIEWED) cfg.AI_ALLOW_REAL_RECEIPTS = false
 if (baileys && cfg.WHATSAPP_ENABLED) {
   if (!sessionKeyReady) throw Error('Supply a 32-byte base64 session key')
   if (cfg.WHATSAPP_MODE === 'test' && !recipients.length) throw Error('Missing Baileys test allowlist')

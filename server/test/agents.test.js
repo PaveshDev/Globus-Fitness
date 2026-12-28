@@ -246,3 +246,27 @@ test('payment welcome uses registration dates and names without asking for anoth
   assert.match(text, /19\/01\/2027/)
   assert.doesNotMatch(text, /\{\w+\}/)
 })
+
+test('member questions and replies use verified dates and respect manual approval', async () => {
+  const { memberReply } = await import('../src/agents/concierge.js')
+  const member = {user:{name:'Test Person'}, expiry:new Date('2027-01-19T09:00Z')}
+  const now = Date.parse('2027-01-16T09:00Z')
+  assert.equal(fallback('how many days left?').intent, 'membership')
+  assert.equal(fallback('did you receive my payment?').intent, 'payment')
+  assert.match(memberReply('en',member,'APPROVED','PAID',now), /Days left · 3/)
+  assert.match(memberReply('en',member,'AWAITING_ADMIN','PAID',now), /Waiting for admin/)
+  assert.doesNotMatch(memberReply('en',member,'AWAITING_ADMIN','PAID',now), /confirmed|19\/01/)
+  assert.match(memberReply('en',member,'APPROVED','PENDING',now), /Waiting for admin/)
+  for (const lang of ['ta','si','singlish'])
+    assert.match(memberReply(lang,member,'APPROVED',undefined,now), /19\/01\/2027/)
+})
+test('production Groq check requires privacy and free plan gates and a validated answer', async () => {
+  const {verifyProductionAI} = await import('../src/agents/productionAI.js')
+  const client = {agentEvent:{create: async ({data})=>assert.match(data.action,/^groq\.production\./)}}
+  const settings = {AI_ENABLED:true,AI_PRIVACY_REVIEWED:true,GROQ_FREE_PLAN_CONFIRMED:true}
+  const mock = {converse: async () => ({intent:'hours',escalate:false})}
+  assert.equal(await verifyProductionAI(client,mock,settings),'verified')
+  assert.equal(await verifyProductionAI(client,{converse:async()=>null},settings),'unavailable')
+  assert.equal(await verifyProductionAI(client,{}, {...settings,AI_PRIVACY_REVIEWED:false}),'blocked')
+  assert.equal(await verifyProductionAI(client,{}, {...settings,GROQ_FREE_PLAN_CONFIRMED:false}),'blocked')
+})

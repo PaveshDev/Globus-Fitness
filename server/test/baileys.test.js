@@ -182,3 +182,21 @@ test('a late cancel after phone confirmation cannot erase the linked device', as
   await manager.shutdown()
   assert.deepEqual(releases.at(-1), [true, false])
 })
+
+test('temporary outage preserves restore after fast retries, explicit disconnect stops it', async t => {
+  const { cfg } = await import('../src/agents/config.js')
+  const max = cfg.BAILEYS_MAX_RECONNECT_ATTEMPTS
+  t.after(() => { cfg.BAILEYS_MAX_RECONNECT_ATTEMPTS = max })
+  cfg.BAILEYS_MAX_RECONNECT_ATTEMPTS = 0
+  const { manager, sockets, releases, store } = fake()
+  store.state.creds.registered = true
+  await manager.restore()
+  sockets[0].ev.emit('connection.update', {connection:'close', lastDisconnect:{error:{output:{statusCode:408}}}})
+  await wait(10)
+  assert.equal(manager.status().state,'retry-wait')
+  assert.deepEqual(releases.at(-1),[true,false])
+  await manager.restore()
+  assert.equal(sockets.length,2)
+  await manager.action('disconnect','admin')
+  assert.deepEqual(releases.at(-1),[false,false])
+})

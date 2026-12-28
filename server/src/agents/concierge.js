@@ -48,9 +48,13 @@ export function fallback(text) {
     ? 'si'
     : /[\u0b80-\u0bff]/.test(text)
       ? 'ta'
-      : /kiyada|keeyada|welawa|kohomada|thiyenaw|kawadada|arala/i.test(text)
+      : /dawas|eka\b|kiyada|keeyada|welawa|kohomada|thiyenaw|kawadada|arala/i.test(text)
         ? 'singlish'
         : 'en'
+  if (/expir|days? (left|remaining)|my membership status|කල් ඉකුත්|දින කී|காலாவதி|எத்தனை நாட்கள்|dawas kiyak/i.test(text))
+    return { language, intent: 'membership', escalate: false }
+  if (/payment status|my payment|my slip|did you receive|ගෙවීම ලැබ|பணம் கிடைத்த|payment eka/i.test(text))
+    return { language, intent: 'payment', escalate: false }
   const intent = /time|open|hours|welawa|arala|වේලා|විවෘත|நேர|திற/i.test(text)
     ? 'hours'
     : /equipment|weights|cardio|උපකරණ|கருவி/i.test(text)
@@ -146,7 +150,7 @@ export async function incoming(job) {
     safe &&
     (await ai.converse(
       text,
-      history.map((h) => h.payload.intent),
+      history.reverse().map((h) => h.payload.intent),
     ))
   const answer = prediction || local
   if (/refund|dispute|fraud|complaint|manager|human|scam|wrong payment/i.test(text)) answer.escalate = true
@@ -159,6 +163,8 @@ export async function incoming(job) {
     await enqueue(tx, 1, 'context', key, userId, answer)
     await enqueue(tx, 1, 'send', key, userId, {
       type: 'reply',
+      intent: answer.intent,
+      language: answer.language,
       body: reply(answer, menu),
       choices: choices?.length ? choices : null,
     })
@@ -175,7 +181,8 @@ export function admissionMessageAllowed(job, member, admission) {
 }
 
 export async function dispatch(job, client = db) {
-  const { type, body, choices } = job.payload
+  const { type, choices, intent, language } = job.payload
+  let { body } = job.payload
   const member = job.userId
     ? await client.agentMembership.findUnique({
         where: account(job.userId),
@@ -256,6 +263,16 @@ export async function dispatch(job, client = db) {
   )
     throw new Blocked('stale-approval')
   const menu = type === 'approval' && !dialog && !baileys ? await menuFor(job.userId, client) : {}
+  // Read current, sender-scoped facts only at delivery. Never send these fields to Groq.
+  if (type === 'reply' && job.userId && ['payment', 'membership'].includes(intent)) {
+    const admission = await admissionStatus(job.userId, client)
+    const latest = intent === 'payment' && await client.payment.findFirst({
+      where: { userId: job.userId, sandbox },
+      orderBy: { createdAt: 'desc' },
+      select: { status: true },
+    })
+    body = memberReply(language, member, admission.status, latest?.status)
+  }
   const payload = outgoing(
     phone,
     member,
@@ -271,4 +288,29 @@ export async function dispatch(job, client = db) {
     job.payload.template,
   )
   return payload ? send(payload, job.key) : null
+}
+
+
+const statusText = {
+  en: ['Admission payment due', 'Waiting for admin verification', 'Latest payment unsuccessful', 'Payment confirmed', 'Membership expires', 'Days left', 'Membership expired', 'Please contact the club to check your dates'],
+  si: ['ඇතුළත් වීමේ ගාස්තුව ගෙවිය යුතුයි', 'පරිපාලකගේ තහවුරු කිරීම බලාපොරොත්තුවෙන්', 'අවසන් ගෙවීම අසාර්ථකයි', 'ගෙවීම තහවුරුයි', 'සාමාජිකත්වය අවසන් වන දිනය', 'ඉතිරි දින', 'සාමාජිකත්වය අවසන් වූ දිනය', 'දිනය පරීක්ෂා කිරීමට සමාජය අමතන්න'],
+  ta: ['சேர்க்கைக் கட்டணம் செலுத்த வேண்டும்', 'நிர்வாகியின் சரிபார்ப்புக்காகக் காத்திருக்கிறது', 'கடைசிக் கட்டணம் தோல்வியடைந்தது', 'கட்டணம் உறுதி செய்யப்பட்டது', 'உறுப்பினர் காலம் முடியும் தேதி', 'மீதமுள்ள நாட்கள்', 'உறுப்பினர் காலம் முடிந்த தேதி', 'தேதியைச் சரிபார்க்க கிளப்பைத் தொடர்பு கொள்ளவும்'],
+  singlish: ['Admission fee eka gewanna ona', 'Admin verify karana thuru inna', 'Anthima payment eka asarthakai', 'Payment eka confirm kala', 'Membership eka iwara wena dawasaya', 'Ithuru dawas', 'Membership eka iwara una', 'Dina balanna club ekata katha karanna'],
+}
+
+export function memberReply(language, member, admission, payment, now = Date.now()) {
+  const words = statusText[language] || statusText.en
+  const lines = [member.user.name.trim().split(/\s+/)[0] + ',']
+  if (admission === 'AWAITING_ADMIN' || admission === 'AWAITING_VERIFICATION' || payment === 'PENDING')
+    lines.push(words[1])
+  else if (payment === 'FAILED') lines.push(words[2])
+  else if (admission !== 'APPROVED') lines.push(words[0])
+  else if (payment === 'PAID') lines.push(words[3])
+  if (admission === 'APPROVED' && member.expiry) {
+    const days = Math.ceil((member.expiry - now) / day)
+    lines.push(words[days > 0 ? 4 : 6] + ' · ' + dateText(member.expiry))
+    if (days > 0) lines.push(words[5] + ' · ' + days)
+  }
+  if (lines.length === 1) lines.push(words[7])
+  return lines.join('\n')
 }

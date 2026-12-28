@@ -1,3 +1,4 @@
+import { verifyProductionAI } from './agents/productionAI.js'
 import { connection } from './agents/providers/baileysConnection.js'
 import { cfg, baileys } from './agents/config.js'
 import { startWorker } from './agents/worker.js'
@@ -25,6 +26,9 @@ server.on('error', (error) => {
   process.exit(1)
 })
 
+if (env.production) {
+  void verifyProductionAI().catch(() => console.warn('Groq production check unavailable'))
+}
 const stopWorker = startWorker()
 let restoreTimer
 if (baileys && cfg.WHATSAPP_ENABLED && cfg.BAILEYS_AUTO_RECONNECT) {
@@ -32,7 +36,8 @@ if (baileys && cfg.WHATSAPP_ENABLED && cfg.BAILEYS_AUTO_RECONNECT) {
     connection.restore().catch(() => console.warn('WhatsApp session unavailable. Check configuration.'))
   void restore()
   restoreTimer = setInterval(() => {
-    if (['standby', 'waiting-for-owner', 'pairing-required'].includes(connection.status().state)) void restore()
+    const idle = ['standby', 'waiting-for-owner', 'pairing-required', 'retry-wait', 'connection-error']
+    if (idle.includes(connection.status().state)) void restore()
   }, 30000)
   restoreTimer.unref()
 }
