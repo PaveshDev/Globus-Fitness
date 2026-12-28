@@ -7,16 +7,98 @@ process.env.JWT_SECRET = randomUUID()
 Object.assign(process.env, {
   AI_ENABLED: 'false',
   WHATSAPP_ENABLED: 'false',
-  WHATSAPP_MODE: 'test',
-  WHATSAPP_TEST_RECIPIENTS: '94770000000',
+  WHATSAPP_PROVIDER: 'meta', WHATSAPP_MODE: 'test',
+  WHATSAPP_TEST_RECIPIENTS: '94770000000,94770000001',
 })
-const { period, day } = await import('../src/agents/supervisor.js')
+const { period, day, registered, manualAdmission } = await import('../src/agents/supervisor.js')
 const { validateFile, validateExtraction, render } = await import('../src/agents/receipts.js')
-const { fallback, reply } = await import('../src/agents/concierge.js')
+const { fallback, reply, admissionMessageAllowed, dispatch } = await import('../src/agents/concierge.js')
 const { dueForRenewal } = await import('../src/agents/worker.js')
 const { cfg, models } = await import('../src/agents/config.js')
 const { provider, receiptSchema } = await import('../src/agents/provider.js')
 const { outgoing, send } = await import('../src/agents/whatsapp.js')
+
+function registrationFixture() {
+  const jobs = []
+  const member = { phase: 'REGISTERED_UNPAID' }
+  let payment, verifiedRef
+  const tx = {
+    agentControl: { count: () => 0 },
+    agentMembership: {
+      create: ({ data }) => Object.assign(member, data),
+      findUnique: () => member,
+      update: ({ data }) => Object.assign(member, data),
+    },
+    agentEvent: { create: () => {} },
+    agentJob: { upsert: ({ create }) => jobs.push(create) },
+    payment: {
+      findFirst: () => payment?.admissionApproval ? payment : null,
+      create: ({ data }) => {
+        payment = { ...data, id: 'p1', currency: 'LKR', user: {}, plan: { amountMinor: 250000 },
+          receipt: data.receipt ? { ...data.receipt.create, warnings: [] } : null }
+        return payment
+      },
+      findUnique: () => payment,
+      update: ({ data }) => Object.assign(payment, data),
+    },
+    receipt: { update: ({ data }) => { verifiedRef = data.verifiedRef } },
+    admissionApproval: { create: ({ data }) => { payment.admissionApproval = data; return data } },
+    plan: { findMany: () => [], findUnique: () => ({ currency: 'LKR', amountMinor: 250000 }) },
+  }
+  return { tx, jobs, member, get payment() { return payment }, get verifiedRef() { return verifiedRef } }
+}
+
+test('registration messages use each saved phone and cash admission sends only the paid welcome', async t => {
+  const sent = []
+  const original = { ...cfg }
+  t.after(() => Object.assign(cfg, original))
+  cfg.WHATSAPP_ENABLED = true
+  cfg.WHATSAPP_TEMPLATES_ENABLED = true
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    sent.push(JSON.parse(options.body))
+    return Response.json({ messages: [{ id: 'mock' }] })
+  })
+  for (const [id, name, phone, cashier] of [
+    ['online', 'Sam', '94770000000', null],
+    ['walk-in', 'Alex', '94770000001', 'admin'],
+  ]) {
+    const { tx, jobs, member } = registrationFixture()
+    member.user = { id, name, phone }
+    await registered(tx, member.user, true, cashier)
+    assert.equal(jobs.length, 1)
+    assert.equal(jobs[0].userId, id)
+    assert.ok(jobs[0].created >= member.optedAt)
+    assert.equal(await dispatch(jobs[0], tx), 'mock')
+    const message = sent.at(-1)
+    assert.equal(message.to, phone)
+    assert.equal(message.template.name, cashier ? 'globus_approval' : 'globus_welcome')
+    assert.ok(message.template.components[0].parameters[0].text.includes(name))
+  }
+  assert.equal(sent.length, 2)
+})
+
+test('registration reminder requires consent and a WhatsApp transfer needs admin verification before welcome', async () => {
+  const fixture = registrationFixture()
+  const { tx, jobs, member } = fixture
+  await registered(tx, { id: 'no-consent' }, false)
+  assert.equal(jobs.length, 0)
+  await registered(tx, { id: 'member' }, true)
+  assert.equal(jobs.length, 1)
+  const unpaid = { status: 'PAYMENT_REQUIRED' }
+  assert.ok(admissionMessageAllowed(jobs[0], member, unpaid))
+  assert.equal(admissionMessageAllowed(jobs[0], member, { status: 'AWAITING_VERIFICATION' }), false)
+  await manualAdmission(tx, { id: 'member', name: 'Sam' }, 'admin', 'ABC123', 'transfer')
+  const { payment, verifiedRef } = fixture
+  assert.equal(payment.provider, 'BANK_TRANSFER')
+  assert.equal(payment.status, 'PAID')
+  assert.equal(verifiedRef, 'ABC123')
+  assert.equal(jobs.length, 2)
+  const approved = { status: 'APPROVED', paymentId: 'p1' }
+  assert.equal(admissionMessageAllowed(jobs[0], member, approved), false)
+  assert.equal(admissionMessageAllowed(jobs[1], member, unpaid), false)
+  assert.equal(admissionMessageAllowed(jobs[1], member, { ...approved, paymentId: 'other' }), false)
+  assert.ok(admissionMessageAllowed(jobs[1], member, approved))
+})
 test('30 days and early renewal retain paid time, calendar months clamp in Colombo', () => {
   const date = new Date('2026-01-31T01:00:00Z')
   const first = period(date, null, 1)

@@ -195,3 +195,12 @@ model AgentEvent {
   @@index([model,created])
 }
 
+
+model WhatsAppSession {
+  id String @id
+  owner String?
+  leaseUntil DateTime? @db.Timestamptz(6)
+  restore Boolean @default(false)
+  auth Bytes?
+  connectedAt DateTime? @db.Timestamptz(6)
+}

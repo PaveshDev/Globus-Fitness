@@ -1,3 +1,5 @@
+import { connection } from './agents/providers/baileysConnection.js'
+import { cfg, baileys } from './agents/config.js'
 import { startWorker } from './agents/worker.js'
 import app from './app.js'
 import { env } from './config/env.js'
@@ -23,13 +25,27 @@ server.on('error', (error) => {
   process.exit(1)
 })
 
-const stopWorker=startWorker()
-function shutdown() {
+const stopWorker = startWorker()
+let restoreTimer
+if (baileys && cfg.WHATSAPP_ENABLED && cfg.BAILEYS_AUTO_RECONNECT) {
+  const restore = () =>
+    connection.restore().catch(() => console.warn('WhatsApp session unavailable. Check configuration.'))
+  void restore()
+  restoreTimer = setInterval(() => {
+    if (connection.status().state === 'standby') void restore()
+  }, 30000)
+  restoreTimer.unref()
+}
+async function shutdown() {
+  clearInterval(restoreTimer)
   stopWorker()
-  server.close(async () => { await db.$disconnect(); process.exit(0) })
+  await connection.shutdown().catch(() => {})
+  server.close(async () => {
+    await db.$disconnect()
+    process.exit(0)
+  })
   setTimeout(() => process.exit(1), 10_000).unref()
 }
 
 process.once('SIGINT', shutdown)
 process.once('SIGTERM', shutdown)
-

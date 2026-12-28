@@ -1,0 +1,210 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes, randomUUID, randomInt } from 'node:crypto'
+import { once } from 'node:events'
+
+const local =
+  process.env.NODE_ENV === 'test' &&
+  process.env.DATABASE_URL &&
+  new URL(process.env.DATABASE_URL).hostname === '127.0.0.1' &&
+  new URL(process.env.DATABASE_URL).pathname === '/globus_agents_test'
+test(
+  'Baileys lease fencing, restoration, protected admin pairing, registration and delivery',
+  { skip: !local },
+  async (t) => {
+    const phone = '9471' + randomInt(1000000, 9999999)
+    const cash = '9476' + phone.slice(4),
+      unpaid = '9477' + phone.slice(4)
+    const id = randomUUID()
+    Object.assign(process.env, {
+      WHATSAPP_PROVIDER: 'baileys',
+      WHATSAPP_ENABLED: 'true',
+      WHATSAPP_MODE: 'test',
+      WHATSAPP_LIVE_SEND_ENABLED: 'false',
+      BAILEYS_SESSION_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+      BAILEYS_SESSION_ID: id,
+      BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid].join(','),
+      BAILEYS_MAX_MESSAGES_PER_MINUTE: '5',
+      ENABLE_BACKGROUND_WORKERS: 'false',
+      AI_ENABLED: 'false',
+      PAYHERE_SANDBOX: 'true',
+      BANK_NAME: 'Test bank',
+      BANK_ACCOUNT_NAME: 'Test',
+      BANK_ACCOUNT_NUMBER: '0000',
+    })
+    const { default: app } = await import('../../src/app.js')
+    const { db } = await import('../../src/config/database.js')
+    const { acquire } = await import('../../src/agents/providers/baileysSessionStore.js')
+    const { connection } = await import('../../src/agents/providers/baileysConnection.js')
+    const { receiveBatch, receipts, remoteId } = await import('../../src/agents/providers/baileysProvider.js')
+    const { processOne } = await import('../../src/agents/worker.js')
+    const { scope, enqueue } = await import('../../src/agents/supervisor.js')
+    const server = app.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const base = 'http://127.0.0.1:' + server.address().port + '/api'
+    const post = (path, body, cookie = '') =>
+      fetch(base + path, {
+        method: 'POST',
+        headers: { cookie, 'X-Requested-With': 'GlobusFitness', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const sent = []
+    const sock = {
+      sendMessage: async (jid, content) => {
+        sent.push({ jid, content })
+        return { key: { id: 'out' + sent.length } }
+      },
+    }
+    let online = false
+    t.mock.method(connection, 'connected', () => online)
+    t.mock.method(connection, 'ready', async () => sock)
+    const drain = async () => {
+      for (let i = 0; i < 30; i++) if (!(await processOne())) return
+    }
+    try {
+      const store = await acquire()
+      assert.equal(await acquire(), null)
+      const bytes = randomBytes(32)
+      await Promise.all([
+        store.state.keys.set({ 'lid-mapping': { lid: 'secret-map' } }),
+        store.state.keys.set({ session: { s: bytes } }),
+        store.saveCreds({ me: { id: 'mock' } }, true),
+      ])
+      const row = await db.whatsAppSession.findUnique({ where: { id } })
+      assert.ok(!Buffer.from(row.auth).includes('secret-map'))
+      await store.release(true)
+      const restored = await acquire(db, id, true)
+      assert.equal(restored.state.creds.me.id, 'mock')
+      assert.deepEqual((await restored.state.keys.get('session', ['s'])).s, bytes)
+      assert.equal((await restored.state.keys.get('lid-mapping', ['lid'])).lid, 'secret-map')
+      await assert.rejects(store.renew())
+      await restored.release(false, true)
+      assert.equal((await db.whatsAppSession.findUnique({ where: { id } })).auth, null)
+      const register = async (number, whatsappConsent) => {
+        const r = await post('/auth/register', {
+          name: 'Test Athlete',
+          phone: number,
+          nic: '99' + number.slice(1),
+          password: randomUUID() + 'A7a',
+          whatsappConsent,
+        })
+        assert.equal(r.status, 201)
+        return { ...(await r.json()).user, cookie: r.headers.get('set-cookie').split(';')[0] }
+      }
+      const user = await register(phone, true)
+      const admin = await register('9470' + phone.slice(4), false)
+      await db.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
+      const get = (path, cookie) => fetch(base + path, { headers: { cookie } })
+      assert.equal((await get('/admin/overview', user.cookie)).status, 403)
+      const overview = await get('/admin/overview', admin.cookie)
+      assert.equal(overview.status, 200)
+      assert.equal((await overview.json()).members, await db.user.count({ where: { role: 'MEMBER' } }))
+      const list = await (await get('/admin/members', admin.cookie)).json()
+      assert.ok(list.members.every(member => member.id !== admin.id))
+      assert.equal((await get('/payments/options', admin.cookie)).status, 403)
+      assert.equal((await get('/payments/options', user.cookie)).status, 200)
+
+      const path = '/admin/agents/connection'
+      assert.equal((await fetch(base + path)).status, 401)
+      assert.equal((await post(path + '/connect', {}, user.cookie)).status, 403)
+      const response = await fetch(base + path, { headers: { cookie: admin.cookie } })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get('cache-control'), /no-store/)
+      await drain()
+      assert.equal(sent.length, 0)
+      online = true
+      await drain()
+      assert.equal(sent.length, 1)
+      assert.equal(sent[0].jid, phone + '@s.whatsapp.net')
+      assert.match(sent[0].content.text, /Test bank/)
+      const outbound = () => db.agentJob.findUnique({ where: { remote: remoteId(phone, 'out1') } })
+      assert.equal((await outbound()).delivery, 'accepted')
+      const key = { id: 'out1', remoteJid: sent[0].jid, fromMe: true }
+      for (const status of [2, 3, 4, 3]) await receipts(sock, [{ key, update: { status } }])
+      await drain()
+      assert.equal((await outbound()).delivery, 'read')
+      const inbound = async (body, offset) =>
+        receiveBatch(
+          sock,
+          {
+            type: 'notify',
+            messages: [
+              {
+                key: { ...key, id: body, fromMe: false },
+                messageTimestamp: Math.floor(Date.now() / 1000) + offset,
+                message: { conversation: body },
+              },
+            ],
+          },
+          Date.now(),
+        )
+      await inbound('STOP', 1)
+      await inbound('STOP', 1)
+      assert.equal(await db.agentJob.count({ where: { key: { startsWith: scope + 'incoming:' } } }), 1)
+      assert.ok((await db.agentMembership.findFirst({ where: { userId: user.id } })).stoppedAt)
+      await inbound('START', 2)
+      assert.ok((await db.agentMembership.findFirst({ where: { userId: user.id } })).optedAt)
+      await drain()
+      const admit = (confirmed) =>
+        post(
+          '/admin/members/' + user.id + '/admit',
+          { confirmed, method: 'transfer', reference: randomUUID() },
+          admin.cookie,
+        )
+      assert.equal((await admit(false)).status, 400)
+      assert.equal((await admit(true)).status, 200)
+      await drain()
+      assert.equal(sent.length, 2)
+      assert.match(sent[1].content.text, /Payment confirmed/)
+      await enqueue(db, 1, 'send', 'late', user.id, { type: 'welcome' })
+      await drain()
+      assert.equal(sent.length, 2)
+      for (const number of [cash, unpaid]) {
+        const registration = await post(
+          '/admin/members/walk-in',
+          {
+            name: 'New member',
+            phone: number,
+            nic: '99' + number.slice(1),
+            whatsappConsent: true,
+            cashCollected: number === cash,
+          },
+          admin.cookie,
+        )
+        assert.equal(registration.status, 201)
+        await drain()
+        const only = sent.filter((m) => m.jid === number + '@s.whatsapp.net')
+        assert.equal(only.length, 1)
+        assert.match(only[0].content.text, number === cash ? /Payment confirmed/ : /Test bank/)
+      }
+      let attempts = 0
+      sock.sendMessage = async () => {
+        attempts++
+        throw Error('Synthetic network loss')
+      }
+      const uncertain = await enqueue(db, 1, 'send', 'failure', user.id, {
+        type: 'reply',
+        body: 'Synthetic test',
+      })
+      await drain()
+      await drain()
+      assert.equal(attempts, 1)
+      assert.equal((await db.agentJob.findUnique({ where: { key: uncertain.key } })).state, 'uncertain')
+      const foreign = await db.agentJob.create({
+        data: {
+          key: 'legacy:' + id,
+          agent: 1,
+          kind: 'send',
+          userId: user.id,
+          payload: { type: 'reply', body: 'Old provider' },
+          sandbox: true,
+        },
+      })
+      await drain()
+      assert.equal((await db.agentJob.findUnique({ where: { key: foreign.key } })).state, 'pending')
+    } finally {
+      server.close()
+      await db.$disconnect()
+    }
+  },
+)

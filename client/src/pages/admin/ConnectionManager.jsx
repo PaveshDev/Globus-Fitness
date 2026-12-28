@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from 'react'
+import Icon from '../../components/common/Icon.jsx'
+import { api } from '../../services/api.js'
+
+const path = '/admin/agents/connection'
+const time = (value) =>
+  value ? new Date(value).toLocaleString('en-LK', { timeZone: 'Asia/Colombo' }) : 'No connection recorded'
+const safeStatus = ({ state, name, phone, last, attempts }) => ({ state, name, phone, last, attempts })
+
+export default function ConnectionManager({ info, compact = false }) {
+  const modal = useRef(null)
+  const pairing = useRef(false)
+  const sequence = useRef(0)
+  const [session, setSession] = useState(info.connection)
+  const [challenge, setChallenge] = useState(null)
+  const [error, setError] = useState('')
+  const [phone, setPhone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [method, setMethod] = useState('connect')
+  const online = session.state === 'connected'
+  const disabled = session.state === 'disabled'
+  const locked = disabled || busy
+  function update(data) {
+    setSession(safeStatus(data))
+    setError('')
+    if (!pairing.current) return
+    if (!['connecting', 'pairing', 'reconnecting'].includes(data.state)) {
+      pairing.current = false
+      setChallenge(null)
+      modal.current?.close()
+    } else setChallenge(data)
+  }
+  useEffect(() => {
+    let disposed = false
+    let timer
+    async function poll() {
+      const id = sequence.current
+      try {
+        const result = await api(path, { cache: 'no-store' })
+        if (!disposed && id === sequence.current) update(result)
+      } catch {
+        if (!disposed && id === sequence.current) {
+          setChallenge(null)
+          setError('Unable to refresh WhatsApp status.')
+        }
+      }
+      if (!disposed) timer = setTimeout(poll, pairing.current ? 2500 : 15000)
+    }
+    if (!busy && !disabled) timer = setTimeout(poll, pairing.current ? 1200 : 10000)
+    return () => {
+      disposed = true
+      clearTimeout(timer)
+    }
+  }, [busy, disabled])
+  useEffect(() => {
+    if (!challenge?.expires) return
+    const timer = setTimeout(() => setChallenge(null), Math.max(0, challenge.expires - Date.now()))
+    return () => clearTimeout(timer)
+  }, [challenge])
+  useEffect(
+    () => () => {
+      if (pairing.current) api(path + '/cancel', { method: 'POST', body: {} }).catch(() => {})
+    },
+    [],
+  )
+  async function act(command) {
+    if (
+      command === 'logout' &&
+      !window.confirm('Unlink WhatsApp and erase this saved session? You will need to pair again.')
+    )
+      return
+    const id = ++sequence.current
+    if (command === 'cancel') {
+      pairing.current = false
+      setChallenge(null)
+      modal.current?.close()
+    } else if (['connect', 'pair'].includes(command)) {
+      setMethod(command)
+      pairing.current = true
+      modal.current.showModal()
+    }
+    setError('')
+    setBusy(true)
+    try {
+      const data =
+        command === 'refresh'
+          ? await api(path, { cache: 'no-store' })
+          : await api(path + '/' + command, {
+              method: 'POST',
+              body: command === 'pair' ? { phone } : { confirmed: command === 'logout' },
+            })
+      if (id === sequence.current) update(data)
+    } catch (e) {
+      if (id === sequence.current) {
+        setError(e.message)
+        pairing.current = false
+        setChallenge(null)
+        modal.current?.close()
+      }
+    } finally {
+      if (id === sequence.current) setBusy(false)
+    }
+  }
+  return (
+    <div className={compact ? 'wa-connection admin-link' : 'wa-connection'}>
+      {compact ? <>
+        <div>
+          <h2>WhatsApp</h2>
+          <p role="status">{online ? session.name || 'Connected' : disabled ? 'Disabled on the server' : session.state === 'standby' ? 'Device not linked' : session.state.replaceAll('-', ' ')}</p>
+        </div>
+        {online ? <span>+{session.phone}</span> :
+          <button type="button" className="button button-outline button-small" disabled={locked} onClick={()=>act('connect')}>
+            <Icon name="chat" />{busy ? 'Connecting…' : 'Show QR code'}
+          </button>}
+        {error && <p role="alert">{error}</p>}
+      </> : <>
+      <div className="wa-identity">
+        <strong role="status">{session.state.replaceAll('-', ' ')}</strong>
+        {online && (
+          <span>
+            {session.name} {session.phone && '+' + session.phone}
+          </span>
+        )}
+      </div>
+      <p>Last connected · {time(session.last)}</p>
+      {disabled && (
+        <p>
+          Enable Baileys on the server after applying the session migration and configuring the encryption key
+          and recipients.
+        </p>
+      )}
+      {session.state === 'unlink-on-phone' && (
+        <p>Local session cleared. Remove the linked device in WhatsApp on the gym phone.</p>
+      )}
+      {!online && (
+        <div className="wa-pairing-options">
+          <button disabled={locked} onClick={() => act('connect')}>
+            Connect WhatsApp
+          </button>
+          <details>
+            <summary>Pair with a phone number</summary>
+            <label>
+              Gym WhatsApp number
+              <input
+                type="tel"
+                autoComplete="off"
+                maxLength={25}
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+              />
+            </label>
+            <button disabled={locked || !phone.trim()} onClick={() => act('pair')}>
+              Generate pairing code
+            </button>
+          </details>
+        </div>
+      )}
+      <div className="wa-actions">
+        <button disabled={busy} onClick={() => act('refresh')}>
+          Refresh status
+        </button>
+        <button disabled={locked} onClick={() => act('reconnect')}>
+          Reconnect
+        </button>
+        <button disabled={locked} onClick={() => act('disconnect')}>
+          Disconnect
+        </button>
+        <button disabled={locked} onClick={() => act('logout')}>
+          Log out linked device
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <details>
+        <summary>Recent receipts</summary>
+        {!info.receipts?.length && <p>No receipts recorded.</p>}
+        {info.receipts?.map((r, i) => (
+          <p key={i}>
+            {time(r.created)} · {r.action === 'receipt.flagged' ? 'Flagged for review' : 'Received'}
+          </p>
+        ))}
+      </details>
+      </>}
+      <dialog
+        className="wa-dialog"
+        ref={modal}
+        aria-labelledby="wa-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          act('cancel')
+        }}
+      >
+        <h3 id="wa-title">Link the gym phone</h3>
+        <p>
+          Open WhatsApp → Linked devices → Link a device.{' '}
+          {method === 'pair'
+            ? 'Choose Link with phone number instead and enter this code.'
+            : 'Scan the QR code below.'}
+        </p>
+        <div className="wa-challenge" role="status">
+          {challenge?.qr ? (
+            <img src={challenge.qr} alt="Temporary WhatsApp linking QR code" />
+          ) : challenge?.code ? (
+            <strong>{challenge.code}</strong>
+          ) : (
+            <span>Waiting for WhatsApp…</span>
+          )}
+        </div>
+        <p>Keep this screen private. Linking gives the server access to this account.</p>
+        <button className="button button-outline button-small" onClick={() => act('cancel')}>Cancel linking</button>
+      </dialog>
+    </div>
+  )
+}

@@ -3,8 +3,11 @@ import { useAuth } from '../../context/AuthContext.js'
 
 import useApi from '../../hooks/useApi.js'
 import Icon from '../../components/common/Icon.jsx'
+import BankDetails from '../../components/common/BankDetails.jsx'
+import SendAdmissionSlip from '../../components/common/SendAdmissionSlip.jsx'
 
 function MembershipSummary() {
+  const { user } = useAuth()
   const { data, loading, error, reload } = useApi('/payments/options')
   if (loading) return <p role="status">Checking membership…</p>
   if (error)
@@ -23,6 +26,23 @@ function MembershipSummary() {
   const pending = ['AWAITING_ADMIN', 'AWAITING_VERIFICATION'].includes(admission.status)
   const reviewing = membership?.phase === 'SUSPICIOUS_REVIEW'
   const active = approved && expiry > new Date()
+  if (admission.status === 'PAYMENT_REQUIRED' && !reviewing) {
+    return (
+      <div className="admission-start">
+        <div>
+          <h1 id="profile-title">Admission due<span>.</span></h1>
+          <p className="account-intro">Hi {user.name.split(' ')[0]}, your first 30 days are included in the one-time admission fee. Deposit Rs. 2,500 at the bank or transfer it using your banking app.</p>
+          <BankDetails bank={data.bank} amount="Rs. 2,500" reference={user.phone} />
+        </div>
+        <div className="admission-next">
+          <h2>Already paid?</h2>
+          <SendAdmissionSlip user={user} />
+          <Link to="/member/payments">Upload on the website instead</Link>
+          <button type="button" className="button button-outline" onClick={reload}>Refresh payment status</button>
+        </div>
+      </div>
+    )
+  }
   const headline = reviewing
     ? 'Under review'
     : pending

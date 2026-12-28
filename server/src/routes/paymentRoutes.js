@@ -12,7 +12,12 @@ import { admissionStatus, serializable } from '../services/admissionService.js'
 
 const router = Router()
 
-router.get('/options', requireAuth, async (req, res) => {
+function memberOnly(req, res, next) {
+  if (req.user.role !== 'MEMBER') return res.status(403).json({ message: 'Only members can make membership payments.' })
+  next()
+}
+
+router.get('/options', requireAuth, memberOnly, async (req, res) => {
   const admission = await admissionStatus(req.user.id)
   const isAwaiting = admission.status === 'AWAITING_ADMIN' || admission.status === 'AWAITING_VERIFICATION'
   const plans = await db.plan.findMany({
@@ -32,7 +37,7 @@ router.post('/payhere/notify', express.urlencoded({ extended: false, limit: '16k
   res.status(200).send('OK')
 })
 
-router.use(requireAuth)
+router.use(requireAuth, memberOnly)
 router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next() })
 router.get('/', async (req, res) => res.json(await listPayments(req.user.id, req.query.page)))
 router.post('/checkout', rateLimit(30), async (req, res) => res.status(201).json(await createCheckout(req.user, req.body)))

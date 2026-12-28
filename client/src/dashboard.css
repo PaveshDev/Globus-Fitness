@@ -147,6 +147,16 @@
   max-width: 41ch;
   font-size: 16px;
 }
+.member-overview:has(.admission-start) { max-width: 100%; padding-top: 0; }
+.admission-start { display: grid; grid-template-columns: minmax(0, 510px) minmax(0, 420px); gap: clamp(24px, 6vw, 80px); align-items: end; }
+.admission-next { padding: clamp(18px, 3vw, 28px); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.admission-next, .admission-chat { display: grid; gap: 16px; }
+.admission-chat p, .admission-next > a { color: var(--club-muted); font-size: 14px; line-height: 1.65; }
+.admission-next > a { color: var(--club-gold); text-decoration: underline; }
+.dashboard .admission-chat .button { padding-inline: 10px; white-space: normal; text-align: center; }
+@media (max-width: 850px) {
+  .admission-start { grid-template-columns: minmax(0, 1fr); }
+}
 .dashboard
   :is(
     .profile-panel,
@@ -414,4 +424,37 @@
   .dashboard .payment-history .records-table tr {
     padding-inline: 0;
   }
+}
+
+.dashboard .admin-home { margin-top: clamp(22px, 3vw, 40px); }
+.admin-title, .admin-link { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.dashboard .admin-title h1 {font-size:clamp(32px,4vw,52px); margin:0}
+.admin-overview {display:grid;grid-template-columns: minmax(0,1.6fr) minmax(330px,1fr); background:#0c0d0ef2; border-block:1px solid var(--line); margin:24px 0; }
+.admin-stats {display:grid;grid-template-columns:repeat(3,1fr);margin:0;align-items:start;padding:24px 0}
+.admin-stats div {display:flex;flex-direction:column-reverse;gap:6px;padding-inline:clamp(12px,2vw,28px)}
+.admin-stats div + div {border-left:1px solid var(--line)}
+.admin-stats dd {font:400 32px/1.15 Anton, Impact,sans-serif; margin:0}
+.admin-stats dt,.admin-link p {font-size:14px;color:#cececb;line-height:1.45;margin:0}
+.admin-stats div:last-child dd {color:var(--club-gold)}
+.admin-link {padding:20px 24px;border-left:1px solid var(--line);background:#ffffff06}
+.dashboard .admin-link h2 {font-size:18px;margin:0 0 4px}
+.admin-link p:first-letter {text-transform:uppercase}
+.dashboard .admin-link .button {color:var(--club-gold);border-color:var(--club-gold)}
+.admin-link .wa-dialog h3 {font-size:22px;margin:0 0 12px}
+.admin-link .wa-dialog button {margin-top:16px;width:100%}
+.admin-link .wa-dialog p {text-transform:none}
+@media (max-width: 960px) {
+  .admin-overview {grid-template-columns:1fr}
+  .admin-link {border-left:0;border-top:1px solid var(--line);padding:16px}
+}
+@media (max-width: 620px) {
+  .admin-stats dt {font-size:12px}
+  .admin-stats div {padding-inline:8px}
+  .admin-stats {padding:16px 0}
+  .admin-link {padding:14px 10px}
+  .admin-link p {font-size:12px}
+  .admin-overview {margin:18px 0}
+  .admin-title .button {width:100%}
+  .admin-home .section-toolbar {display:grid;grid-template-columns:1fr}
+  .admin-home .record-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 }

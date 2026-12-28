@@ -1,4 +1,5 @@
 import BankDetails from '../../components/common/BankDetails.jsx'
+import SendAdmissionSlip from '../../components/common/SendAdmissionSlip.jsx'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../../context/AuthContext.js'
@@ -221,12 +222,12 @@ export default function PaymentHistory() {
                     <ol>
                       <li>Transfer <strong>Rs. 2,500</strong> using your mobile banking app, online banking, or ATM/CDM cash deposit.</li>
                       <li>Include your <strong>name or phone number</strong> in the remarks/reference.</li>
-                      <li>Upload a screenshot or photo of your receipt below.</li>
+                      <li>Send your receipt on WhatsApp or upload it below.</li>
                       <li>Our admin will verify your slip and activate your 30-day membership!</li>
                     </ol>
                   </div>
 
-                  {/* Dedicated Slip Uploader */}
+                  <SendAdmissionSlip user={user} />
                   <SlipUploader 
                     onUpload={(data) => handleSlipUpload('admission', data)} 
                     busy={busy}

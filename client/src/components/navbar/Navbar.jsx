@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { gymImages } from '../../data/gym.js'
 import ContactLink from '../common/ContactLink.jsx'
 import Icon from '../common/Icon.jsx'
-import { useAuth } from '../../context/AuthContext.js'
+import { accountPath, useAuth } from '../../context/AuthContext.js'
 
 export default function Navbar() {
   const { user } = useAuth()
@@ -67,15 +67,15 @@ export default function Navbar() {
         <div className="desktop-actions">
           {user ? (
             <>
-              <Link to="/member" className="login-link member-user-link" title={`Account: ${user.name || 'Member'}`}>
+              <Link to={accountPath(user)} className="login-link member-user-link" title={`Account: ${user.name || 'Member'}`}>
                 <Icon name="user" className="user-icon" />
                 <span className="user-name">{user.name || user.username || 'My account'}</span>
               </Link>
-              <Link to="/member" className="button button-primary button-small">My account<Icon name="arrow" /></Link>
+              <Link to={accountPath(user)} className="button button-primary button-small">{user.role === 'ADMIN' ? 'Dashboard' : 'My account'}<Icon name="arrow" /></Link>
             </>
           ) : (
             <>
-              <Link to="/login" className="login-link">Member Login</Link>
+              <Link to="/login" className="login-link">Sign in</Link>
               <Link to="/register" className="button button-primary button-small">Join Now<Icon name="arrow" /></Link>
             </>
           )}
@@ -93,15 +93,15 @@ export default function Navbar() {
         <div className="mobile-auth">
           {user ? (
             <>
-              <Link to="/member" className="button button-outline member-user-mobile-btn" onClick={closeMenu}>
+              <Link to={accountPath(user)} className="button button-outline member-user-mobile-btn" onClick={closeMenu}>
                 <Icon name="user" className="user-icon" />
                 <span className="user-name">{user.name || user.username || 'My account'}</span>
               </Link>
-              <Link to="/member" className="button button-primary" onClick={closeMenu}>My account<Icon name="arrow" /></Link>
+              <Link to={accountPath(user)} className="button button-primary" onClick={closeMenu}>{user.role === 'ADMIN' ? 'Dashboard' : 'My account'}<Icon name="arrow" /></Link>
             </>
           ) : (
             <>
-              <Link to="/login" className="button button-outline" onClick={closeMenu}>Member Login</Link>
+              <Link to="/login" className="button button-outline" onClick={closeMenu}>Sign in</Link>
               <Link to="/register" className="button button-primary" onClick={closeMenu}>Join Now<Icon name="arrow" /></Link>
             </>
           )}

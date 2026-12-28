@@ -23,6 +23,7 @@ export default function MemberLayout({ admin = false }) {
       </section>
     )
   if (!user) return <Navigate to="/login" replace />
+  if (!admin && user.role === 'ADMIN') return <Navigate to="/admin" replace />
   if (admin && user.role !== 'ADMIN') return <Navigate to="/member" replace />
   async function signOut() {
     setBusy(true)
@@ -52,13 +53,12 @@ export default function MemberLayout({ admin = false }) {
             {busy ? 'Signing out…' : 'Log out'}
           </button>
         </div>
-        <nav className="account-nav" aria-label="Account navigation">
+        {!admin && <nav className="account-nav" aria-label="Account navigation">
           <NavLink to="/member" end>
             My profile
           </NavLink>
           <NavLink to="/member/payments">Payments</NavLink>
-          {user.role === 'ADMIN' && <NavLink to="/admin">Administration</NavLink>}
-        </nav>
+        </nav>}
         {logoutError && (
           <p role="alert" className="form-status error">
             {logoutError}

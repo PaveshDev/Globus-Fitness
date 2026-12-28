@@ -18,7 +18,10 @@ Only after confirming a free-only organization set GROQ_FREE_PLAN_CONFIRMED and 
 
 Run `node server/scripts/check-groq.js --languages` only on a verified free organization and staging database. It sends synthetic phrases and records usage, taking about three minutes. Require native-speaker review of English, Sinhala, Tamil and Singlish, including slang, disputes and mixed-language questions. The offline suite checks deterministic responses only. Both AI_ALLOW_REAL_RECEIPTS and AI_PRIVACY_REVIEWED must remain false until documented approval for real financial data. The server never trusts a customer-supplied synthetic flag.
 
-## WhatsApp Cloud API
+## WhatsApp
+The default provider is [Baileys in disabled test mode](../BAILEYS_SETUP.md). For the optional 360dialog Sandbox, set WHATSAPP_PROVIDER=360dialog and WHATSAPP_MODE=sandbox. Follow [the sandbox guide](../360DIALOG_SETUP.md) for configuration and limitations. The following Meta instructions apply only with WHATSAPP_PROVIDER=meta.
+
+### Optional Meta WhatsApp Cloud API
 
 Use the official [Meta setup](https://developers.facebook.com/docs/whatsapp/cloud-api/get-started). Choose the Meta **test** sender and verify your personal phone as a test recipient. Set WHATSAPP_MODE=test, WHATSAPP_ENABLED=true, test phone number ID, WABA ID, app secret, server token and the supported Graph version including v. Set a unique verification token and WHATSAPP_TEST_RECIPIENTS to comma-separated 94-prefixed digits without spaces or plus signs. Keep live and template sends disabled. No bulk sender is provided.
 

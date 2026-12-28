@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
-import { useAuth } from '../../context/AuthContext.js'
+import { accountPath, useAuth } from '../../context/AuthContext.js'
 
 const initialForm = {
   name: '',
@@ -104,14 +104,14 @@ export default function Register() {
       const details = { whatsappConsent, name: form.name, phone: form.phone, nic: form.nic, password: form.password }
       const result = await api('/auth/register', { method: 'POST', body: details })
       setUser(result.user)
-      navigate('/member', { replace: true })
+      navigate(accountPath(result.user), { replace: true })
     } catch (error) {
       setSubmitMessage(error.message)
       if (error.fields) setErrors(error.fields)
     } finally { setSubmitting(false) }
   }
 
-  if (user) return <Navigate to="/member" replace />
+  if (user) return <Navigate to={accountPath(user)} replace />
   return (
     <section className="container auth-page">
       <div className="auth-shell">
@@ -156,7 +156,7 @@ export default function Register() {
             </div>
           </div>
 
-          <label className="agent-consent"><input type="checkbox" checked={whatsappConsent} onChange={e=>setConsent(e.target.checked)} />Send me Globus Fitness membership updates and reminders on WhatsApp. Optional. Reply STOP anytime.</label>
+          <label className="agent-consent"><input type="checkbox" checked={whatsappConsent} onChange={e=>setConsent(e.target.checked)} />Send me admission reminders, payment confirmations and membership updates on WhatsApp. Optional. Reply STOP anytime.</label>
           <button type="submit" className="button button-primary auth-submit" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}
             <Icon name="arrow" />

@@ -83,3 +83,180 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.wa-report {
+  margin-block: 24px;
+  padding: clamp(14px, 3vw, 26px);
+  border: 1px solid #ffffff24;
+  background: #0a0b0cec;
+  border-radius: 6px;
+}
+.wa-report h3 {
+  margin: 0 0 6px;
+}
+.wa-report summary {
+  cursor: pointer;
+  color: var(--club-gold);
+  padding: 14px 0;
+}
+.wa-report details {
+  margin-top: 10px;
+  border-top: 1px solid #ffffff24;
+}
+.wa-report progress::-webkit-progress-value {
+  background: var(--club-gold);
+}
+.wa-report progress {
+  width: 100%;
+  accent-color: var(--club-gold);
+  height: 8px;
+}
+.wa-usage {
+  margin-top: 16px;
+  font-size: 14px;
+  display: grid;
+  gap: 6px;
+}
+.wa-report {
+  container-type: inline-size;
+}
+.wa-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+  font-size: 14px;
+}
+.wa-totals strong {
+  display: block;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-report blockquote {
+  white-space: pre-wrap;
+  padding: 10px 16px;
+  margin: 10px 0;
+  border-left: 3px solid var(--club-gold);
+}
+.wa-report textarea,
+.wa-report select {
+  display: block;
+  width: 100%;
+  color: inherit;
+  background: #121314;
+  padding: 10px;
+  border: 1px solid #ffffff50;
+  margin: 8px 0;
+  font-size: 16px;
+}
+.wa-report button:enabled {
+  color: #090909;
+  background: var(--club-gold);
+}
+.wa-report :focus-visible {
+  outline: 2px solid var(--club-gold);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wa-report button {
+    transition: transform 140ms ease-out;
+  }
+  .wa-report button:enabled:active {
+    transform: scale(0.98);
+  }
+}
+
+.wa-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 6px;
+}
+.wa-identity strong {
+  color: var(--club-gold);
+  text-transform: capitalize;
+}
+.wa-report .wa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.wa-report .wa-actions button:enabled {
+  background: transparent;
+  color: inherit;
+  border-color: #ffffff42;
+}
+.wa-report .wa-actions button {
+  margin: 0;
+}
+.wa-report .wa-actions button:enabled:hover {
+  border-color: var(--club-gold);
+}
+.wa-report [role='alert'] {
+  color: #ffb49e;
+}
+.wa-dialog {
+  background: #111213;
+  color: #fbfbf9;
+  border: 1px solid #ffffff38;
+  border-radius: 8px;
+  width: min(410px, 92vw);
+  max-height: 90dvh;
+  padding: clamp(16px, 4vw, 28px);
+  margin: auto;
+}
+.wa-dialog::backdrop {
+  background: #000c;
+}
+.wa-dialog .wa-challenge {
+  display: grid;
+  place-items: center;
+  min-height: 110px;
+  margin: 16px 0;
+}
+.wa-challenge strong {
+  font-size: 1.65rem;
+  letter-spacing: 0.12em;
+  color: var(--club-gold);
+}
+.wa-dialog img {
+  width: min(100%, 290px);
+  height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wa-dialog[open] {
+    animation: wa-open 160ms ease-out;
+  }
+  @keyframes wa-open {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}
+
+@media (max-width: 520px) {
+  .wa-report .wa-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .wa-report button {
+    width: 100%;
+    margin-inline: 0;
+  }
+}
+
+@container (min-width: 810px) {
+  .wa-totals {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 8px;
+    font-size: 13px;
+  }
+}
+@container (max-width: 300px) {
+  .wa-totals {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -1,3 +1,4 @@
+import WhatsAppPanel from './WhatsAppPanel.jsx'
 import { useState } from 'react'
 import { api } from '../../services/api.js'
 import './agents.css'
@@ -13,32 +14,27 @@ export default function AgentPanel({ data, refresh }) {
         method: 'POST',
         body: { ...fields, confirmed: Boolean(question) },
       })
-      setMessage('Saved.')
-      refresh()
+      setMessage(action === 'test' ? 'Test queued. Refresh to check delivery.' : 'Saved.')
+      if (!['test', 'greeting'].includes(action)) refresh()
     } catch (e) {
       setMessage(e.message)
     } finally {
       setBusy(false)
     }
   }
-  const { agents, queue, delivery, jobs } = data
+  const { agents, queue, jobs } = data
   return (
     <section className="agent-panel" aria-busy={busy}>
       <header>
         <h2>AI agent management</h2>
         <p>
-          {data.sandbox ? 'Sandbox' : 'Production'} · Workers{' '}
+          {data.sandbox ? 'Test payments' : 'Live payments'} · Workers{' '}
           {data.workers ? (data.healthy ? 'running' : 'no recent heartbeat') : 'off'} · Groq{' '}
           {data.ai ? 'on' : 'off'} · WhatsApp {data.mode}
         </p>
-        <button
-          disabled={!data.canTest || busy}
-          onClick={() => run('test', {}, 'Queue a test for the first allowlisted number?')}
-        >
-          Queue test message
-        </button>
-        {message && <p role="status">{message}</p>}
       </header>
+      {data.whatsapp && <WhatsAppPanel data={data} run={run} busy={busy} />}
+      {message && <p role="status">{message}</p>}
       <div className="agent-metrics">
         {[
           [data.expiring, 'Registrations near expiry'],
@@ -78,7 +74,9 @@ export default function AgentPanel({ data, refresh }) {
           )}
           {p.receipt && (
             <>
-              <p className="agent-alert">{p.receipt.warnings.join(' · ') || 'Manual verification required'}</p>
+              <p className="agent-alert">
+                {p.receipt.warnings.join(' · ') || 'Manual verification required'}
+              </p>
               {p.receipt.reference && <p>Submitted reference {p.receipt.reference}</p>}
               {p.receipt.extraction && (
                 <dl>
@@ -128,7 +126,7 @@ export default function AgentPanel({ data, refresh }) {
                 Escalate
               </button>
               <button
-                disabled={busy}
+                disabled={busy || j.kind === 'send'}
                 onClick={() =>
                   run(
                     'retry',
@@ -163,8 +161,6 @@ export default function AgentPanel({ data, refresh }) {
           </button>
         </div>
       ))}
-      <h3>WhatsApp delivery</h3>
-      <p>{delivery.map((d) => (d.delivery || 'Queued') + ' ' + d._count).join(' · ') || 'No messages'}</p>
       <h3>Groq usage · last 24 hours</h3>
       <p>{data.errors} failed or limited requests</p>
       {data.usage.map((u) => (

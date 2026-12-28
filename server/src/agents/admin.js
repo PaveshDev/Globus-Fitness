@@ -1,9 +1,23 @@
+import { connection } from './providers/baileysConnection.js'
+import { normalizePhone } from '../validators/index.js'
 import { Router } from 'express'
-import { randomUUID } from 'node:crypto'
+import { attempt, exhausted, limit } from './providers/dialog360Provider.js'
+import { hash } from './receipts.js'
+import { messages, fill, getGreeting, greetingKey } from './messages.js'
 import { db } from '../config/database.js'
 import { serializable } from '../services/admissionService.js'
-import { cfg, sandbox, recipients } from './config.js'
-import { agents, audit, enqueue, review, day } from './supervisor.js'
+import {
+  cfg,
+  sandbox,
+  recipients,
+  baileys,
+  sessionKeyReady,
+  dialog,
+  dialogReady,
+  hookReady,
+  channel,
+} from './config.js'
+import { agents, audit, enqueue, review, day, scope } from './supervisor.js'
 import { requireAuth } from '../middleware/authMiddleware.js'
 import { rateLimit } from '../middleware/security.js'
 import { httpError } from '../utils/index.js'
@@ -34,17 +48,34 @@ downloads.get('/:id', requireAuth, rateLimit(80), async (req, res) => {
     .send(Buffer.from(file.bytes))
 })
 export const adminAgents = Router()
+adminAgents.get('/connection', rateLimit(60, 60000), (req, res) => {
+  if (!baileys) throw httpError(409, 'Baileys is inactive.')
+  res.set('Cache-Control', 'private, no-store').json(connection.status(req.user.id))
+})
+adminAgents.post('/connection/:command', rateLimit(12, 60000), async (req, res) => {
+  const command = req.params.command
+  const phone = command === 'pair' ? normalizePhone(req.body?.phone) : null
+  if (command === 'pair' && !phone) throw httpError(400, 'Enter a valid Sri Lankan gym phone.')
+  if (command === 'logout' && req.body?.confirmed !== true) throw httpError(400, 'Confirm device logout.')
+  try {
+    const result = await connection.action(command, req.user.id, phone)
+    res.set('Cache-Control', 'private, no-store').json(result)
+  } catch (err) {
+    if (err.status === 400 || err.status === 409) throw err
+    throw httpError(503, 'Check the session migration, key and connection.')
+  }
+})
 adminAgents.use(rateLimit(100, 60000))
 adminAgents.get('/', async (req, res) => {
   const now = Date.now()
   const since = new Date(now - day)
-  const [controls, latest, counts, usage, errors, queue, jobs, expiring, renewals, overdue] = await Promise.all(
-    [
+  const [controls, latest, counts, usage, errors, queue, jobs, expiring, renewals, overdue] =
+    await Promise.all([
       db.agentControl.findMany(),
       db.agentEvent.groupBy({ by: ['agent'], _max: { created: true } }),
       db.agentJob.groupBy({
         by: ['agent', 'state'],
-        where: { sandbox, kind: { notIn: ['human', 'context'] } },
+        where: { sandbox, kind: { notIn: ['human', 'context', 'setting'] } },
         _count: true,
       }),
       db.agentEvent.groupBy({
@@ -111,17 +142,41 @@ adminAgents.get('/', async (req, res) => {
         where: { sandbox, expiry: { gt: new Date(), lte: new Date(now + 4 * day) } },
       }),
       db.agentMembership.count({ where: { sandbox, phase: 'PLAN_PAYMENT_OVERDUE' } }),
-    ],
-  )
+    ])
   const people = await db.user.findMany({
     where: { id: { in: jobs.map((j) => j.userId).filter(Boolean) } },
     select: { id: true, phone: true },
   })
-  const delivery = await db.agentJob.groupBy({
-    where: { sandbox, kind: 'send' },
-    by: ['delivery'],
-    _count: true,
-  })
+  const sentWhere = { sandbox, kind: 'send', key: { startsWith: scope } }
+  const [delivery, recent, used, full, last, inbound, tester] = await Promise.all([
+    db.agentJob.groupBy({ where: sentWhere, by: ['delivery', 'state'], _count: true }),
+    db.agentJob.findMany({
+      where: sentWhere,
+      orderBy: { created: 'desc' },
+      take: 8,
+      select: { created: true, state: true, delivery: true },
+    }),
+    dialog && db.agentEvent.count({ where: { action: attempt } }),
+    dialog && db.agentEvent.count({ where: { action: exhausted } }),
+    db.agentEvent.findFirst({ where: { action: scope + 'accepted' }, orderBy: { created: 'desc' } }),
+    dialog &&
+      db.agentEvent.findFirst({
+        where: { action: channel + '.inbound', subject: hash(recipients[0] || '') },
+        orderBy: { created: 'desc' },
+      }),
+    cfg.WHATSAPP_MODE !== 'live' &&
+      recipients.length &&
+      db.user.findUnique({
+        where: { phone: recipients[0] },
+        select: {
+          name: true,
+          memberships: { where: { sandbox }, select: { optedAt: true, stoppedAt: true, inboundAt: true } },
+        },
+      }),
+  ])
+  const testMember = tester?.memberships?.[0]
+  const open = baileys || now - Number(dialog ? inbound?.created : testMember?.inboundAt) < day - 60000
+  const usageCount = cfg.DIALOG360_PRIOR_USAGE + Number(used)
   const heartbeat = controls.find((c) => c.agent === 0)?.heartbeat
   res.json({
     workers: cfg.ENABLE_BACKGROUND_WORKERS,
@@ -130,11 +185,49 @@ adminAgents.get('/', async (req, res) => {
     ai: cfg.AI_ENABLED,
     mode: cfg.WHATSAPP_ENABLED ? cfg.WHATSAPP_MODE : 'off',
     sandbox,
-    canTest:
-      cfg.WHATSAPP_MODE === 'test' &&
+    whatsapp: {
+      connection: baileys ? connection.status() : null,
+      receipts: baileys
+        ? await db.agentEvent.findMany({
+            where: { agent: 3, action: { in: ['receipt.received', 'receipt.flagged'] } },
+            orderBy: { created: 'desc' },
+            take: 3,
+            select: { action: true, created: true },
+          })
+        : [],
+      greeting: dialog || baileys ? await getGreeting(db) : null,
+      provider: cfg.WHATSAPP_PROVIDER,
+      mode: cfg.WHATSAPP_MODE,
+      configured: baileys
+        ? sessionKeyReady && (cfg.WHATSAPP_MODE === 'live' || !!recipients.length)
+        : dialog
+          ? dialogReady
+          : cfg.WHATSAPP_ENABLED,
+      hook: inbound?.created
+        ? 'Inbound seen'
+        : (dialog ? hookReady : cfg.WHATSAPP_ENABLED)
+          ? 'Unverified'
+          : 'Missing configuration',
+      used: dialog ? usageCount : null,
+      limit,
+      exhausted: !!full || usageCount >= limit,
+      last: last?.created,
+      recent,
+      open,
+      templates: dialog && cfg.WHATSAPP_TEMPLATES_ENABLED,
+      preview: fill(messages.test, {
+        memberName: tester?.name?.split(' ')[0] || 'member',
+        gymName: 'Globus Fitness Club',
+      }),
+    },
+    canTest: !!(
       cfg.WHATSAPP_ENABLED &&
-      !!recipients.length &&
-      cfg.ENABLE_BACKGROUND_WORKERS,
+      cfg.ENABLE_BACKGROUND_WORKERS &&
+      testMember?.optedAt &&
+      !testMember.stoppedAt &&
+      (!dialog || (!full && usageCount < limit)) &&
+      (open || (dialog && cfg.WHATSAPP_TEMPLATES_ENABLED))
+    ),
     agents: agents.map((name, id) => ({
       id,
       name,
@@ -165,16 +258,37 @@ adminAgents.post('/:action', async (req, res) => {
   const { id, key, reference, confirmed } = req.body || {}
   const actor = req.user.id
   await serializable(async (tx) => {
+    if (action === 'greeting' && (dialog || baileys)) {
+      const text = req.body.body?.trim?.()
+      if (
+        !text ||
+        text.length > 200 ||
+        /[{}]/.test(text.replaceAll('{memberName}', '').replaceAll('{gymName}', ''))
+      )
+        throw httpError(400, 'Use 1–200 characters and only the listed placeholders.')
+      await tx.agentJob.upsert({
+        where: { key: greetingKey },
+        create: { key: greetingKey, agent: 1, kind: 'setting', sandbox, state: 'done', payload: { text } },
+        update: { payload: { text } },
+      })
+      await audit(tx, 1, 'greeting.changed', greetingKey, actor)
+      return
+    }
     if (['approve', 'reject'].includes(action) && isUuid(id)) {
       if (action === 'approve' && confirmed !== true) throw httpError(400, 'Verify funds first.')
       return review(tx, id, actor, action === 'approve', reference)
     }
     if (['pause', 'resume'].includes(action) && Number.isInteger(id) && agents[id]) {
       const paused = action === 'pause'
-      await tx.agentControl.upsert({ where: { agent: id }, create: { agent: id, paused }, update: { paused } })
+      await tx.agentControl.upsert({
+        where: { agent: id },
+        create: { agent: id, paused },
+        update: { paused },
+      })
     } else if (
       action === 'test' &&
-      cfg.WHATSAPP_MODE === 'test' &&
+      cfg.WHATSAPP_MODE !== 'live' &&
+      cfg.ENABLE_BACKGROUND_WORKERS &&
       cfg.WHATSAPP_ENABLED &&
       recipients.length &&
       confirmed === true
@@ -183,23 +297,45 @@ adminAgents.post('/:action', async (req, res) => {
       const member =
         tester &&
         (await tx.agentMembership.findUnique({ where: { userId_sandbox: { userId: tester.id, sandbox } } }))
+      if (!member?.optedAt || member.stoppedAt) throw httpError(409, 'Register and record consent first.')
+      const text = req.body.body
+      const template = req.body.template || null
       if (
-        !member?.optedAt ||
-        member.stoppedAt ||
-        !member.inboundAt ||
-        Date.now() - member.inboundAt >= day - 60000
+        template &&
+        (!dialog ||
+          !cfg.WHATSAPP_TEMPLATES_ENABLED ||
+          !['disclaimer', 'first_welcome_messsage', 'interactive_template_sandbox'].includes(template))
       )
-        throw httpError(409, 'Register your test number and send START to open a service window.')
-      await enqueue(tx, 1, 'send', randomUUID(), tester.id, { type: 'test', body: 'Globus Fitness test' })
+        throw httpError(400, 'Unsupported template.')
+      if (typeof text !== 'string' || !text.trim() || text.length > 600)
+        throw httpError(400, 'Enter up to 600 characters.')
+      const inbound = dialog
+        ? (
+            await tx.agentEvent.findFirst({
+              where: { action: channel + '.inbound', subject: hash(tester.phone) },
+              orderBy: { created: 'desc' },
+            })
+          )?.created
+        : member.inboundAt
+      if (!baileys && !template && (!inbound || Date.now() - inbound >= day - 60000))
+        throw httpError(409, 'Send a message to the test chat first.')
+      const slot = Math.floor(Date.now() / 60000)
+      const testKey = 'test:' + tester.id + ':' + slot
+      if (await tx.agentJob.count({ where: { key: scope + 'send:' + testKey } }))
+        throw httpError(429, 'Only one test per minute.')
+      await enqueue(tx, 1, 'send', testKey, tester.id, { type: 'test', body: text.trim(), template })
     } else if (['retry', 'resolve', 'escalate'].includes(action) && typeof key === 'string') {
       const job = await tx.agentJob.findFirst({ where: { key, sandbox } })
       if (!job) throw httpError(404, 'Missing job.')
+      if (['incoming', 'send', 'status'].includes(job.kind) && !job.key.startsWith(scope))
+        throw httpError(409, 'Inactive provider.')
       if (action === 'escalate')
         await enqueue(tx, 1, 'human', key, job.userId, { reason: 'Admin requested follow-up' })
       else if (action === 'resolve' && job.kind === 'human')
         await tx.agentJob.update({ where: { key }, data: { state: 'done' } })
       else if (
         action === 'retry' &&
+        job.kind !== 'send' &&
         (job.state === 'failed' || job.state === 'uncertain' || job.delivery === 'failed') &&
         confirmed === true
       )

@@ -1,4 +1,4 @@
-import { webhook } from './agents/whatsapp.js'
+import { webhook, sandboxHook } from './agents/whatsapp.js'
 import { downloads } from './agents/admin.js'
 import express from 'express'
 import cors from 'cors'
@@ -21,6 +21,7 @@ const app = express()
 app.disable('x-powered-by')
 app.use(cors({ origin: env.clientOrigin, credentials: true }))
 app.use('/api/webhooks/whatsapp', webhook)
+app.use('/api/whatsapp/360dialog/webhook', sandboxHook)
 app.use(security)
 app.use('/api/uploads', downloads)
 app.use(express.json({ limit: '15mb' }))

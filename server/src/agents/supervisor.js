@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { cfg, sandbox } from './config.js'
+import { cfg, sandbox, channel, dialog, baileys } from './config.js'
 import { admissionStatus, enforceAdmission } from '../services/admissionService.js'
 import { httpError } from '../utils/index.js'
 
@@ -21,11 +21,27 @@ export async function guard(tx, ...ids) {
   if (await tx.agentControl.count({ where: { agent: { in: [0, ...ids] }, paused: true } }))
     throw httpError(409, 'Agent paused by administrator.')
 }
+export const scope = [sandbox, channel, ''].join(':')
+export const jobKey = (kind, id) =>
+  ['incoming', 'send', 'status', 'context'].includes(kind)
+    ? scope + kind + ':' + id
+    : [sandbox, kind, id].join(':')
 export function enqueue(tx, agent, kind, id, userId, payload = {}) {
-  const key = [sandbox, kind, id].join(':')
+  const key = jobKey(kind, id)
+  const disabled = kind === 'send' && (dialog || baileys) && !cfg.WHATSAPP_ENABLED
   return tx.agentJob.upsert({
     where: { key },
-    create: { key, sandbox, agent, kind, userId, payload },
+    // PostgreSQL now() is the transaction start, which can precede consent in this transaction.
+    create: {
+      key,
+      sandbox,
+      agent,
+      kind,
+      userId,
+      payload,
+      ...(disabled && { state: 'suppressed', delivery: 'disabled' }),
+      ...(kind === 'send' && { created: new Date() }),
+    },
     update: {},
   })
 }
@@ -44,12 +60,17 @@ export async function profile(tx, userId) {
         : 'ADMISSION_PENDING_VERIFICATION'
   return tx.agentMembership.create({ data: { userId, sandbox, phase } })
 }
-export async function registered(tx, userId, consent) {
+export async function registered(tx, user, consent, cashCollectedBy = null) {
+  const userId = user.id
   await tx.agentMembership.create({
     data: { userId, sandbox, registeredHere: true, optedAt: consent ? new Date() : null },
   })
   await audit(tx, 0, consent ? 'registered.opted-in' : 'registered', userId)
-  if (consent) await notify(tx, userId, 'welcome', userId)
+  if (cashCollectedBy) {
+    await manualAdmission(tx, user, cashCollectedBy)
+  } else if (consent) {
+    await notify(tx, userId, 'welcome', userId)
+  }
 }
 export function period(now, previous, months, mode = cfg.PLAN_DURATION) {
   if (![1, 3, 6, 12].includes(months)) throw httpError(400, 'Unsupported plan duration.')
@@ -92,7 +113,11 @@ export async function selectPlan(tx, userId, planId) {
     },
   })
   const event = await audit(tx, 4, 'plan.' + planId, userId)
-  await notify(tx, userId, 'selection', event.id, plan.title + ' · LKR ' + plan.amountMinor / 100)
+  await enqueue(tx, 1, 'send', 'selection:' + event.id, userId, {
+    type: 'selection',
+    planId,
+    body: plan.title + ' · LKR ' + plan.amountMinor / 100,
+  })
   return plan
 }
 
@@ -116,7 +141,9 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   const now = new Date()
   if (
     approve &&
-    (plan.amountMinor !== pay.amountMinor || pay.currency !== 'LKR' || (initial && pay.amountMinor !== 250000))
+    (plan.amountMinor !== pay.amountMinor ||
+      pay.currency !== 'LKR' ||
+      (initial && pay.amountMinor !== 250000))
   )
     throw httpError(409, 'Check amount and currency.')
   if (!initial && pay.status === 'PAID' && !p.registeredHere && !p.expiry && !p.selected)
@@ -171,34 +198,48 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
     },
   })
   await audit(tx, 4, 'coverage.created', id, adminId)
-  await notify(tx, userId, initial ? 'approval' : 'activation', id, dateText(start) + ' – ' + dateText(expiry))
+  await notify(
+    tx,
+    userId,
+    initial ? 'approval' : 'activation',
+    id,
+    dateText(start) + ' – ' + dateText(expiry),
+  )
   return approval
 }
 export const dateText = (d) => d.toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo' })
 export const normalizeRef = (v) =>
   typeof v === 'string' && /^[a-z0-9 /._-]{3,100}$/i.test(v) ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''
-export async function manualAdmission(tx, user, adminId) {
+export async function manualAdmission(tx, user, adminId, transferRef = null, method = 'cash') {
   const pending = await tx.payment.findFirst({
     where: { userId: user.id, sandbox, planId: 'admission', status: { in: ['PENDING', 'PAID'] } },
     orderBy: { createdAt: 'desc' },
   })
-  if (pending) return review(tx, pending.id, adminId, true)
+  if (method === 'gateway' && (pending?.provider !== 'PAYHERE' || pending.status !== 'PAID'))
+    throw httpError(409, 'No settled gateway payment found.')
+  if (pending) {
+    if (pending.provider === 'BANK_TRANSFER')
+      throw httpError(409, 'Review the uploaded receipt in AI agents.')
+    if (method !== 'gateway') throw httpError(409, 'Review the existing admission payment first.')
+    return review(tx, pending.id, adminId, true)
+  }
   const payment = await tx.payment.create({
     data: {
       userId: user.id,
       planId: 'admission',
-      description: 'Cash admission',
+      description: transferRef ? 'Admission (Bank Transfer)' : 'Cash admission',
       amountMinor: 250000,
-      status: 'PAID',
-      provider: 'ADMIN_MANUAL',
+      status: transferRef ? 'PENDING' : 'PAID',
+      provider: transferRef ? 'BANK_TRANSFER' : 'ADMIN_MANUAL',
+      ...(transferRef && { receipt: { create: { reference: transferRef } } }),
       sandbox,
       idempotencyKey: randomUUID(),
       billingName: user.name,
-      billingAddress: 'Cash',
+      billingAddress: transferRef ? 'WhatsApp slip checked by admin' : 'Cash',
       billingCity: 'Front desk',
       billingEmail: '',
-      paidAt: new Date(),
+      paidAt: transferRef ? null : new Date(),
     },
   })
-  return review(tx, payment.id, adminId, true)
+  return review(tx, payment.id, adminId, true, transferRef)
 }

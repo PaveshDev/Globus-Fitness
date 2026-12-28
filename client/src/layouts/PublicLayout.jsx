@@ -8,7 +8,7 @@ export default function PublicLayout() {
   const previousPath = useRef(pathname)
 
   useEffect(() => {
-    const titles = { '/': 'Globus Fitness | Stronger every day', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness' }
+    const titles = { '/admin': 'Admin dashboard | Globus Fitness', '/': 'Globus Fitness | Stronger every day', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness' }
     document.title = titles[pathname] || (pathname.startsWith('/member') || pathname === '/admin' ? 'My account | Globus Fitness' : 'Page not found | Globus Fitness')
     if (!window.location.hash) window.scrollTo({ top: 0, behavior: 'instant' })
     if (previousPath.current !== pathname) {

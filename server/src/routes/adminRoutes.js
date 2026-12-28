@@ -1,4 +1,6 @@
-import { manualAdmission } from '../agents/supervisor.js'
+import { bank, baileys } from '../agents/config.js'
+import { connection } from '../agents/providers/baileysConnection.js'
+import { manualAdmission, normalizeRef, registered } from '../agents/supervisor.js'
 import { serializable } from '../services/admissionService.js'
 import { adminAgents } from '../agents/admin.js'
 import { randomBytes } from 'node:crypto'
@@ -32,8 +34,10 @@ router.post('/admissions/:paymentId/verify', async (req, res) => {
   res.json({ approval })
 })
 
-// Walk-in Member Registration (In-Person Cash Handover at Gym)
+// Only record cash when the administrator explicitly confirms collection.
 router.post('/members/walk-in', async (req, res) => {
+  const { cashCollected, whatsappConsent } = req.body || {}
+  if (typeof cashCollected !== 'boolean') throw httpError(400, 'Confirm the admission payment status.')
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
   const phone = normalizePhone(req.body?.phone)
   const nic = typeof req.body?.nic === 'string' ? req.body.nic.trim().toUpperCase() : ''
@@ -62,11 +66,12 @@ router.post('/members/walk-in', async (req, res) => {
   const passwordHash = await hashPassword(password)
   const user = await serializable(async tx => {
     const created=await tx.user.create({data:{name,phone,nic,passwordHash,role:'MEMBER'},select:userSelect})
-    await manualAdmission(tx,created,req.user.id)
+    await registered(tx, created, whatsappConsent === true, cashCollected ? req.user.id : null)
     return created
   })
   res.status(201).json({
     success: true,
+    cashCollected,
     user,
     credentials: {
       phone: user.phone,
@@ -80,14 +85,30 @@ router.post('/members/:userId/admit', async (req, res) => {
   const user = await db.user.findUnique({ where: { id: req.params.userId } })
   if (!user) throw httpError(404, 'Member not found.')
 
-  const approval=await serializable(tx=>manualAdmission(tx,user,req.user.id))
+  const { method, confirmed, reference } = req.body || {}
+  if (confirmed !== true || !['cash','transfer','gateway'].includes(method) || user.role !== 'MEMBER')
+    throw httpError(400, 'Verify the member and receipt of funds first.')
+  const ref = method === 'transfer' ? normalizeRef(reference) : null
+  if (method === 'transfer' && ref.length < 3) throw httpError(400, 'Enter the verified bank reference.')
+  const approval=await serializable(tx=>manualAdmission(tx,user,req.user.id,ref,method))
   res.json({ approval })
+})
+
+router.get('/overview', async (_req, res) => {
+  const sandbox = env.payhere.sandbox
+  const [members, active, reviews] = await db.$transaction([
+    db.user.count({ where: { role: 'MEMBER' } }),
+    db.agentMembership.count({ where: { sandbox, user: { role: 'MEMBER' }, start: { lte: new Date() }, expiry: { gt: new Date() } } }),
+    db.payment.count({ where: { sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', user: { role: 'MEMBER' } } }),
+  ])
+  res.json({ members, active, reviews, bank, connection: baileys ? connection.status() : null })
 })
 
 router.get('/members', async (req, res) => {
   const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1))
   const [members, total] = await db.$transaction([
     db.user.findMany({
+      where: { role: 'MEMBER' },
       select: {
         ...userSelect,
         payments: {
@@ -101,7 +122,7 @@ router.get('/members', async (req, res) => {
       skip: (page - 1) * 20,
       take: 20,
     }),
-    db.user.count(),
+    db.user.count({ where: { role: 'MEMBER' } }),
   ])
 
   const formattedMembers = members.map((m) => {

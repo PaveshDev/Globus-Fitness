@@ -1,3 +1,4 @@
+import ConnectionManager from './ConnectionManager.jsx'
 import BankDetails from '../../components/common/BankDetails.jsx'
 import AgentPanel from './AgentPanel.jsx'
 import { useRef, useState } from 'react'
@@ -8,27 +9,44 @@ import AdmissionReview from '../../components/common/AdmissionReview.jsx'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
 
+const emptyWalkIn = { name: '', phone: '', nic: '', password: '', cashCollected: false, whatsappConsent: false }
+
 export default function AdminDashboard() {
   const [view, setView] = useState('members')
   const [page, setPage] = useState(1)
   const [actingId, setActingId] = useState(null)
+  const [admitting, setAdmitting] = useState(null)
+  const [paymentMethod, setPaymentMethod] = useState('transfer')
+  const [admitError, setAdmitError] = useState('')
+  const admitDialog = useRef(null)
   const walkInDialog = useRef(null)
-  const [walkInForm, setWalkInForm] = useState({ name: '', phone: '', nic: '', password: '' })
+  const [walkInForm, setWalkInForm] = useState(emptyWalkIn)
   const [walkInBusy, setWalkInBusy] = useState(false)
   const [walkInError, setWalkInError] = useState('')
   const [createdCredentials, setCreatedCredentials] = useState(null)
   const [copied, setCopied] = useState(false)
 
-  const transfer = useApi('/payments/options')
+  const overview = useApi('/admin/overview')
   const result = useApi(`/admin/${view}?page=${page}`)
 
-  async function directAdmit(userId) {
+  function refresh() {
+    result.reload()
+    overview.reload()
+  }
+
+  async function directAdmit(event) {
+    event.preventDefault()
+    const userId = admitting.id
+    const fields = new FormData(event.currentTarget)
     setActingId(userId)
     try {
-      await api(`/admin/members/${userId}/admit`, { method: 'POST' })
-      result.reload()
+      await api(`/admin/members/${userId}/admit`, { method: 'POST', body: {
+        method: fields.get('method'), reference: fields.get('reference'), confirmed: fields.has('confirmed'),
+      } })
+      admitDialog.current.close()
+      refresh()
     } catch (err) {
-      alert(err.message)
+      setAdmitError(err.message)
     } finally {
       setActingId(null)
     }
@@ -43,8 +61,8 @@ export default function AdminDashboard() {
         method: 'POST',
         body: walkInForm,
       })
-      setCreatedCredentials(res.credentials)
-      result.reload()
+      setCreatedCredentials({ ...res.credentials, cashCollected: res.cashCollected })
+      refresh()
     } catch (err) {
       setWalkInError(err.message || 'Failed to register walk-in member.')
     } finally {
@@ -62,22 +80,26 @@ export default function AdminDashboard() {
 
   function resetWalkInModal() {
     walkInDialog.current.close()
-    setWalkInForm({ name: '', phone: '', nic: '', password: '' })
+    setWalkInForm(emptyWalkIn)
     setWalkInError('')
     setCreatedCredentials(null)
   }
 
   return (
-    <section className="account-content">
-      <h1>Club management<span>.</span></h1>
-      <p className="account-intro">Manage members, verify transfers and review agent activity.</p>
-      <details className="admin-bank">
-        <summary>Receiving account {transfer.data?.bank?.bankName && ' · ' + transfer.data.bank.bankName}</summary>
-        {transfer.loading ? <p role="status">Loading bank details…</p> : transfer.error ?
-          <button className="button button-outline" onClick={transfer.reload}>Retry bank details</button> :
-          <BankDetails bank={transfer.data?.bank} />}
-      </details>
-
+    <section className="account-content admin-home">
+      <div className="admin-title">
+        <h1>Club dashboard<span>.</span></h1>
+        <button type="button" className="button button-primary button-small" onClick={()=>walkInDialog.current.showModal()}>+ Add walk-in member</button>
+      </div>
+      {overview.error ? <p role="alert">{overview.error} <button className="button button-outline" onClick={overview.reload}>Retry overview</button></p> :
+        <div className="admin-overview">
+          <dl className="admin-stats" aria-label="Club overview">
+            {[['members','Members'], ['active','Active memberships'], ['reviews','Transfers to review']].map(([key,label])=>
+              <div key={key}><dt>{label}</dt><dd>{overview.data?.[key] ?? '—'}</dd></div>)}
+          </dl>
+          {overview.data?.connection ? <ConnectionManager info={overview.data} compact /> :
+            <p role="status">{overview.loading ? 'Checking WhatsApp…' : 'Manage messaging in AI agents.'}</p>}
+        </div>}
       <div className="section-toolbar">
         <div className="record-filters" aria-label="Record type">
           {['members', 'admissions', 'payments', 'agents'].map((item) => (
@@ -92,32 +114,24 @@ export default function AdminDashboard() {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          <button 
-            type="button" 
-            className="button button-primary button-small"
-            onClick={() => walkInDialog.current.showModal()}
-          >
-            <span>+ Add Walk-in Member</span>
-          </button>
-          <button className="button button-outline button-small" disabled={result.loading} onClick={result.reload}>
-            Refresh
-          </button>
-        </div>
+        <button className="button button-outline button-small" disabled={result.loading} onClick={refresh}>Refresh</button>
       </div>
-
+      {['payments','admissions'].includes(view) && <details className="admin-bank">
+        <summary>Receiving account {overview.data?.bank?.bankName && ' · ' + overview.data.bank.bankName}</summary>
+        <BankDetails bank={overview.data?.bank} />
+      </details>}
       {result.loading ? (
         <p role="status">Loading records…</p>
       ) : result.error ? (
         <p className="form-status error" role="alert">{result.error}</p>
       ) : view==='agents' ? (
-        <AgentPanel data={result.data} refresh={result.reload}/>
+        <AgentPanel data={result.data} refresh={refresh}/>
       ) : (
         <>
           <p className="record-count">{result.data.total} {result.data.total === 1 ? view.slice(0,-1) : view}</p>
 
           {view === 'admissions' ? (
-            <AdmissionReview admissions={result.data.admissions} sandbox={result.data.sandbox} onConfirmed={result.reload} />
+            <AdmissionReview admissions={result.data.admissions} sandbox={result.data.sandbox} onConfirmed={refresh} />
           ) : view === 'payments' ? (
             <PaymentTable payments={result.data.payments} admin />
           ) : !result.data.members.length ? (
@@ -131,7 +145,6 @@ export default function AdminDashboard() {
                     <th scope="col">Name</th>
                     <th scope="col">Phone</th>
                     <th scope="col">NIC</th>
-                    <th scope="col">Role</th>
                     <th scope="col">Admission Status</th>
                     <th scope="col">Payment Slip</th>
                     <th scope="col">Registered</th>
@@ -144,16 +157,16 @@ export default function AdminDashboard() {
                       <td data-label="Name"><strong>{member.name}</strong></td>
                       <td data-label="Phone">+{member.phone}</td>
                       <td data-label="NIC">{member.nic}</td>
-                      <td data-label="Role">{member.role === 'ADMIN' ? 'Admin' : 'Member'}</td>
+
                       <td data-label="Admission">
                         {member.admissionStatus === 'APPROVED' ? (
-                          <span className="payment-status status-paid">Unlocked (Active)</span>
+                          <span className="payment-status status-paid">Approved</span>
                         ) : member.admissionStatus === 'AWAITING_VERIFICATION' ? (
                           <span className="payment-status" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24', borderColor: 'rgba(245, 158, 11, 0.3)' }}>
                             Slip Uploaded
                           </span>
                         ) : member.admissionStatus === 'AWAITING_ADMIN' ? (
-                          <span className="payment-status">Paid (WhatsApp Pending)</span>
+                          <span className="payment-status">Paid (approval pending)</span>
                         ) : (
                           <span className="payment-status status-failed">Admission Pending</span>
                         )}
@@ -175,7 +188,12 @@ export default function AdminDashboard() {
                           <button 
                             className="button button-primary button-small" 
                             disabled={actingId === member.id} 
-                            onClick={() => directAdmit(member.id)}
+                            onClick={() => {
+                              setAdmitting(member)
+                              setAdmitError('')
+                              setPaymentMethod('transfer')
+                              admitDialog.current.showModal()
+                            }}
                           >
                             {actingId === member.id ? 'Unlocking…' : 'Approve Admission'}
                           </button>
@@ -194,6 +212,30 @@ export default function AdminDashboard() {
         </>
       )}
 
+      <dialog ref={admitDialog} className="walkin-modal-backdrop" aria-labelledby="verify-title"
+        onClose={() => setAdmitting(null)} onCancel={event => { if (actingId) event.preventDefault() }}>
+        {admitting && <form className="walkin-modal-card walkin-modal-form" onSubmit={directAdmit}>
+          <h2 id="verify-title">Verify admission payment</h2>
+          <p>{admitting.name} · +{admitting.phone}</p>
+          {admitting.admissionStatus === 'AWAITING_ADMIN' ?
+            <input type="hidden" name="method" value="gateway" /> :
+            <label className="field-group">Payment method
+              <select name="method" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>
+                <option value="transfer">Bank transfer or deposit · WhatsApp slip</option>
+                <option value="cash">Cash at front desk</option>
+              </select>
+            </label>}
+          {admitting.admissionStatus !== 'AWAITING_ADMIN' && paymentMethod === 'transfer' && <label className="field-group">Verified bank reference
+            <input name="reference" required minLength={3} maxLength={100} />
+          </label>}
+          <label><input type="checkbox" required name="confirmed" /> I independently verified that Globus received Rs. 2,500 for this member.</label>
+          {admitError && <p role="alert">{admitError}</p>}
+          <div className="modal-actions">
+            <button className="button button-outline" type="button" disabled={!!actingId} onClick={() => admitDialog.current.close()}>Cancel</button>
+            <button className="button button-primary" disabled={!!actingId}>Confirm admission</button>
+          </div>
+        </form>}
+      </dialog>
       {/* Walk-in Member Registration Modal */}
         <dialog ref={walkInDialog} className="walkin-modal-backdrop" aria-labelledby="walkin-modal-title"
           onCancel={event => { event.preventDefault(); if (!walkInBusy) resetWalkInModal() }}>
@@ -210,7 +252,7 @@ export default function AdminDashboard() {
             {!createdCredentials ? (
               <form onSubmit={handleWalkInSubmit} className="walkin-modal-form">
                 <p className="modal-description">
-                  Enter the details of a member paying admission in cash at the gym front desk. Admission fee (Rs. 2,500) will be recorded as collected in person, and member access will be unlocked immediately.
+                  Enter the member’s own WhatsApp number. Admission stays pending until payment is verified.
                 </p>
 
                 <div className="field-group">
@@ -262,13 +304,16 @@ export default function AdminDashboard() {
                   <small style={{ color: '#94a3b8' }}>If left blank, a secure temporary password will be generated.</small>
                 </div>
 
-                <div className="cash-collected-notice">
-                  <Icon name="check" />
-                  <div>
-                    <strong>Admission Fee: Rs. 2,500 (Cash Collected)</strong>
-                    <p>Handover received at Globus Fitness front desk. Member's 30-day initial period begins today.</p>
-                  </div>
-                </div>
+                <label className="walkin-option">
+                  <input type="checkbox" name="cashCollected" checked={walkInForm.cashCollected}
+                    onChange={e => setWalkInForm({ ...walkInForm, cashCollected: e.target.checked })} />
+                  I collected Rs. 2,500 in cash. Activate the first 30 days now.
+                </label>
+                <label className="walkin-option">
+                  <input type="checkbox" name="whatsappConsent" checked={walkInForm.whatsappConsent}
+                    onChange={e => setWalkInForm({ ...walkInForm, whatsappConsent: e.target.checked })} />
+                  The member agreed to receive WhatsApp reminders and payment confirmations at the number above.
+                </label>
 
                 {walkInError && <p className="form-status error" role="alert">{walkInError}</p>}
 
@@ -277,14 +322,14 @@ export default function AdminDashboard() {
                     Cancel
                   </button>
                   <button type="submit" className="button button-primary" disabled={walkInBusy}>
-                    {walkInBusy ? 'Registering & Admitting…' : 'Register & Unlock Member'}
+                    {walkInBusy ? 'Registering…' : walkInForm.cashCollected ? 'Register & activate' : 'Register member'}
                   </button>
                 </div>
               </form>
             ) : (
               <div className="credentials-card">
                 <div className="credentials-success-badge">
-                  <span>✓ Member Account Created &amp; Admitted</span>
+                  <span>✓ Member account created</span>
                 </div>
                 <p>Provide these login credentials to the member so they can access their profile on the website:</p>
 
@@ -299,7 +344,7 @@ export default function AdminDashboard() {
                   </div>
                   <div>
                     <dt>Admission Status</dt>
-                    <dd style={{ color: '#34d399', fontWeight: '700' }}>Paid in Cash (Rs. 2,500) • 30 Days Active</dd>
+                    <dd>{createdCredentials.cashCollected ? 'Paid in cash • 30 days active' : 'Rs. 2,500 due • See dashboard for bank details'}</dd>
                   </div>
                 </dl>
 

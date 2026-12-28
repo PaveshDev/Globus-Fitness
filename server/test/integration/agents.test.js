@@ -13,7 +13,7 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
   const phone = '9477' + randomInt(1000000, 9999999)
   Object.assign(process.env, {
     AI_ENABLED: 'false',
-    WHATSAPP_MODE: 'test',
+    WHATSAPP_PROVIDER: 'meta', WHATSAPP_MODE: 'test',
     WHATSAPP_ENABLED: 'true',
     WHATSAPP_TEST_RECIPIENTS: phone,
     WHATSAPP_ACCESS_TOKEN: randomUUID(),

@@ -1,7 +1,9 @@
+import { connection } from './providers/baileysConnection.js'
+import { Blocked } from './providers/dialog360Provider.js'
 import { db } from '../config/database.js'
 import { serializable } from '../services/admissionService.js'
-import { account, audit, dateText, day, enqueue, notify, period, guard } from './supervisor.js'
-import { cfg, sandbox, bankText } from './config.js'
+import { account, audit, dateText, day, enqueue, notify, period, guard, scope } from './supervisor.js'
+import { cfg, sandbox, bankText, baileys } from './config.js'
 import { dispatch, incoming } from './concierge.js'
 import { extract } from './receipts.js'
 
@@ -21,7 +23,7 @@ export async function sweep(agent, now = new Date()) {
         }
       : agent === 6
         ? { phase: 'PLAN_SELECTED_PENDING_PAYMENT', proofAt: null, selectedAt: { lt: before(7) } }
-        : { expiry: { gt: now, lte: before(-4) } }
+        : { expiry: { gt: baileys ? before(1) : now, lte: before(-4) } }
   const candidates = await db.agentMembership.findMany({
     where: { sandbox, ...where },
     select: { userId: true },
@@ -62,6 +64,12 @@ export async function sweep(agent, now = new Date()) {
         })
         await notify(tx, userId, 'overdue', userId + ':' + p.selectedAt.toISOString())
         await audit(tx, 6, 'plan.overdue', userId)
+      } else if (baileys && p.expiry <= now) {
+        if (p.optedAt && !p.stoppedAt && !p.proofAt && p.phase !== 'SUSPICIOUS_REVIEW')
+          await enqueue(tx, 1, 'send', 'expired:' + userId + ':' + p.expiry.toISOString(), userId, {
+            type: 'expired',
+            expiry: p.expiry.toISOString(),
+          })
       } else if (
         dueForRenewal(p.expiry, now) &&
         p.phase !== 'SUSPICIOUS_REVIEW' &&
@@ -101,8 +109,8 @@ export async function schedule(now = new Date()) {
     update: { heartbeat: now },
   })
   for (const agent of [2, 6, 5]) {
-    const slot = agent === 5 ? Math.floor((+now - 9000000) / day) : Math.floor(+now / 3600000)
-    await enqueue(db, agent, 'sweep', agent + ':' + slot, null)
+    const slot = agent === 5 && !baileys ? Math.floor((+now - 9000000) / day) : Math.floor(+now / 3600000)
+    await enqueue(db, agent, 'sweep', (baileys ? scope : '') + agent + ':' + slot, null)
   }
   const old = new Date(+now - cfg.AI_RETENTION_DAYS * day)
   await db.agentJob.updateMany({
@@ -149,10 +157,10 @@ async function run(job) {
         sent: ['accepted'],
         failed: ['accepted', 'sent'],
       }
-      const sent = await db.agentJob.findUnique({ where: { remote } })
+      const sent = await db.agentJob.findFirst({ where: { remote, key: { startsWith: scope } } })
       if (!sent && job.attempts < 2) throw Error('Waiting for outbound ID')
       await db.agentJob.updateMany({
-        where: { sandbox, remote, delivery: { in: previous[status] } },
+        where: { sandbox, remote, key: { startsWith: scope }, delivery: { in: previous[status] } },
         data: { delivery: status },
       })
       break
@@ -166,12 +174,14 @@ export async function processOne() {
   const paused = (await db.agentControl.findMany({ where: { paused: true } })).map((a) => a.agent)
   if (paused.includes(0)) return false
   const now = new Date()
-  const excluded = ['context', 'human']
+  const excluded = ['context', 'human', 'setting']
+  if (baileys && !connection.connected()) excluded.push('send')
   if (paused.includes(3) || paused.includes(4)) excluded.push('incoming')
   const job = await db.agentJob.findFirst({
     where: {
       sandbox,
       agent: { notIn: paused },
+      OR: [{ kind: { notIn: ['incoming', 'send', 'status'] } }, { key: { startsWith: scope } }],
       kind: { notIn: excluded },
       state: { in: ['pending', 'running'] },
       due: { lte: now },
@@ -180,10 +190,16 @@ export async function processOne() {
   })
   if (!job) return false
   const where = { key: job.key, attempts: job.attempts, state: job.state }
-  // A lost outbound acknowledgement may mean Meta already sent it. Never replay automatically.
+  // A lost outbound acknowledgement may mean the provider already sent it. Never replay automatically.
   if (job.state === 'running' && job.kind === 'send') {
     await db.agentJob.updateMany({ where, data: { state: 'uncertain' } })
     return true
+  }
+  if (baileys && job.kind === 'send') {
+    if (+job.created < +now - cfg.AI_RETENTION_DAYS * day) {
+      await db.agentJob.updateMany({ where, data: { state: 'suppressed', delivery: 'expired' } })
+      return true
+    }
   }
   const claimed = await db.agentJob.updateMany({
     where,
@@ -199,17 +215,38 @@ export async function processOne() {
       where: lease,
       data: {
         state,
-        ...(sent ? { remote, delivery: remote ? 'accepted' : 'blocked' } : {}),
+        ...(sent ? { remote, delivery: remote ? 'accepted' : 'stale-or-ineligible' } : {}),
         ...(job.kind === 'incoming' ? { payload: {} } : {}),
       },
     })
-    await audit(db, job.agent, job.kind + '.' + state)
+    await audit(db, job.agent, sent && remote ? scope + 'accepted' : job.kind + '.' + state)
     if (job.kind === 'incoming') await audit(db, 0, 'incoming.dispatched')
-  } catch {
+  } catch (error) {
+    if (job.kind === 'send' && error instanceof Blocked) {
+      const defer =
+        error.message === 'disconnected' ||
+        (error.message === 'rate-limited' && (baileys || job.attempts < 3))
+      const failed = ['invalid-key', 'recipient-denied', 'rejected'].includes(error.message)
+      await db.agentJob.updateMany({
+        where: lease,
+        data: {
+          state: defer ? 'pending' : failed ? 'failed' : 'suppressed',
+          delivery: error.message,
+          due: new Date(
+            Date.now() +
+              (error.message === 'disconnected'
+                ? Math.min(60000, 1000 * 2 ** Math.min(job.attempts, 6))
+                : 65000),
+          ),
+        },
+      })
+      await audit(db, 1, 'send.' + error.message)
+      return true
+    }
     const state = job.kind === 'send' ? 'uncertain' : job.attempts >= 3 ? 'failed' : 'pending'
     await db.agentJob.updateMany({
       where: lease,
-      data: { state, due: new Date(Date.now() + 5000 * 2 ** job.attempts) },
+      data: { state, due: new Date(Date.now() + 5000 * 2 ** Math.min(job.attempts, 4)) },
     })
     await audit(db, job.agent, job.kind + '.error')
     if (state === 'failed' && job.userId)

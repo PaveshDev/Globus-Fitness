@@ -15,12 +15,13 @@
     "admin:promote": "node scripts/make-admin.js",
     "images:sync": "node scripts/sync-images.js",
     "test": "node --test test/*.test.js",
-    "test:integration": "node --test test/integration/*.test.js"
+    "test:integration": "node --test --test-concurrency=1 test/integration/*.test.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "baileys": "7.3.1",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.3.0",
@@ -29,6 +30,7 @@
     "jsonwebtoken": "^9.0.2",
     "pdfjs-dist": "^6.5.438",
     "pg": "^8.16.3",
+    "qrcode": "1.5.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {

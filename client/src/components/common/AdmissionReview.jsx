@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { api } from '../../services/api.js'
-import { createWhatsAppUrl } from '../../utils/whatsapp.js'
 import { formatPrice } from '../../data/gym.js'
-import Icon from './Icon.jsx'
 
 function AdmissionRow({ payment, onConfirmed }) {
 
@@ -12,9 +10,6 @@ function AdmissionRow({ payment, onConfirmed }) {
   const approval = saved || payment.admissionApproval
   const isPending = payment.status === 'PENDING'
   const hasSlip = payment.billingAddress?.startsWith('http') || payment.billingAddress?.startsWith('/api/uploads')
-
-  const message = `${payment.sandbox ? '[TEST PAYMENT] ' : ''}Hi ${payment.user.name}, Globus Fitness has verified your admission payment of ${formatPrice(payment.amountMinor / 100)}. Your membership is now officially unlocked! Your initial 30 days of training have begun. You can now sign in and choose your monthly or yearly membership plan. Welcome to the club!`
-  const whatsapp = createWhatsAppUrl(payment.user.phone, message)
 
   async function directVerify() {
     if(!window.confirm('Have you independently verified receipt of funds?'))return
@@ -73,7 +68,7 @@ function AdmissionRow({ payment, onConfirmed }) {
           </span>
         ) : (
           <span className="payment-status">
-            Awaiting WhatsApp confirmation
+            Awaiting admin approval
           </span>
         )}
       </td>
@@ -93,12 +88,6 @@ function AdmissionRow({ payment, onConfirmed }) {
               {busy ? 'Verifying…' : '✓ Verify Slip & Unlock Member'}
             </button>
 
-            {whatsapp && (
-              <a className="button button-outline button-small" href={whatsapp} target="_blank" rel="noopener noreferrer">
-                <Icon name="chat" />
-                Open WhatsApp confirmation draft
-              </a>
-            )}
 
             {error && <p className="form-status error" role="alert">{error}</p>}
           </div>
@@ -112,7 +101,7 @@ export default function AdmissionReview({ admissions, onConfirmed }) {
   return (
     <>
       <p className="account-notice">
-        Review uploaded bank slips and payment proofs below. Verify the receipt, unlock the member's admission, and send their WhatsApp confirmation.
+        Check the funds in the gym account before approval. Approval activates membership and queues a WhatsApp welcome for opted-in members.
       </p>
 
       {!admissions.length ? (

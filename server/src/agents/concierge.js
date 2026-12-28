@@ -1,7 +1,10 @@
+import { renderMessage, getGreeting } from './messages.js'
+import { Blocked } from './providers/dialog360Provider.js'
+import { hash } from './receipts.js'
 import { db } from '../config/database.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
-import { account, plans, selectPlan, enqueue, day } from './supervisor.js'
-import { bankText, cfg, sandbox, recipients } from './config.js'
+import { account, dateText, plans, selectPlan, enqueue, day, jobKey, scope } from './supervisor.js'
+import { bankText, cfg, sandbox, recipients, channel, baileys, dialog, recipient } from './config.js'
 import { download, outgoing, send } from './whatsapp.js'
 import { submit } from './receipts.js'
 import { ai } from './provider.js'
@@ -67,9 +70,9 @@ export function reply({ language, intent }, menu = '') {
   if (['plans', 'admission'].includes(intent)) return p[0] + ' · LKR 2,500\n' + bankText + '\n' + p[1]
   return p[4]
 }
-async function menuFor(userId) {
-  if ((await admissionStatus(userId)).status !== 'APPROVED') return {}
-  const rows = await db.plan.findMany({
+async function menuFor(userId, client = db) {
+  if ((await admissionStatus(userId, client)).status !== 'APPROVED') return {}
+  const rows = await client.plan.findMany({
     where: { active: true, id: { in: plans }, currency: 'LKR' },
     orderBy: { months: 'asc' },
   })
@@ -84,10 +87,21 @@ export async function incoming(job) {
   const { userId, key, payload } = job
   const p = await db.agentMembership.findUnique({
     where: account(userId),
-    include: { user: { select: { id: true, name: true } } },
+    include: { user: { select: { id: true, name: true, phone: true } } },
   })
-  if (!p || p.stoppedAt) return
+  if (
+    !p ||
+    p.stoppedAt ||
+    (baileys && p.optedAt && p.optedAt > job.created && !/^start$/i.test(payload.text || ''))
+  )
+    return
   if (!p.optedAt) return enqueue(db, 1, 'human', key, userId, { reason: 'Consent required' })
+  if (/^start$/i.test(payload.text || '')) return
+  if (payload.unsupportedMedia)
+    return enqueue(db, 1, 'send', key, userId, {
+      type: 'reply',
+      body: 'Please upload your receipt on the Payments page. This test chat cannot open files.',
+    })
   if (payload.media) {
     if ((await admissionStatus(userId)).status === 'APPROVED' && !p.selected) {
       await enqueue(db, 1, 'human', key, userId, { reason: 'Receipt received without plan selection' })
@@ -97,7 +111,7 @@ export async function incoming(job) {
       })
       return
     }
-    const file = await download(payload.media)
+    const file = await download(payload.media, p.user.phone)
     return serializable(async (tx) => {
       if (await tx.payment.findUnique({ where: { idempotencyKey: job.payload.source } })) return
       const current = await tx.agentMembership.findUnique({ where: account(userId) })
@@ -115,6 +129,7 @@ export async function incoming(job) {
       userId,
       sandbox,
       kind: 'context',
+      key: { startsWith: scope },
       created: { gt: new Date(Date.now() - cfg.AI_RETENTION_DAYS * day) },
     },
     orderBy: { created: 'desc' },
@@ -149,18 +164,76 @@ export async function incoming(job) {
     })
   })
 }
-export async function dispatch(job) {
+export function admissionMessageAllowed(job, member, admission) {
+  if (job.payload.type === 'welcome')
+    return member.phase === 'REGISTERED_UNPAID' && admission.status === 'PAYMENT_REQUIRED'
+  return (
+    job.payload.type === 'approval' &&
+    admission.status === 'APPROVED' &&
+    job.key === jobKey('send', 'approval:' + admission.paymentId)
+  )
+}
+
+export async function dispatch(job, client = db) {
   const { type, body, choices } = job.payload
   const member = job.userId
-    ? await db.agentMembership.findUnique({
+    ? await client.agentMembership.findUnique({
         where: account(job.userId),
-        include: { user: { select: { phone: true } } },
+        include: { user: { select: { phone: true, name: true } } },
       })
     : job.payload
   if (!member || (member.optedAt && new Date(member.optedAt) > job.created && type !== 'expiry')) return null
-  if (type === 'test' && (cfg.WHATSAPP_MODE !== 'test' || !recipients.includes(member.user?.phone))) return null
+  if (type === 'test' && (cfg.WHATSAPP_MODE === 'live' || !recipients.includes(member.user?.phone)))
+    return null
   const phone = member.user?.phone || member.phone
-  if (type === 'expiry' && (await db.user.findUnique({ where: { phone } }))) return null
+  if (baileys && (!job.key.startsWith(scope) || !job.userId || !member.user?.phone)) return null
+  if (
+    baileys &&
+    type === 'selection' &&
+    (!member.selected || member.proofAt || member.selected !== job.payload.planId)
+  )
+    return null
+  if (
+    baileys &&
+    type === 'expired' &&
+    (member.expiry?.toISOString() !== job.payload.expiry ||
+      member.expiry > new Date() ||
+      member.proofAt ||
+      member.phase === 'SUSPICIOUS_REVIEW')
+  )
+    return null
+  if (baileys && type === 'welcome' && Date.now() - Number(job.created) >= 3 * day) return null
+  if (
+    baileys &&
+    type === 'activation' &&
+    (member.phase !== 'ACTIVE_MEMBER' ||
+      member.expiry <= new Date() ||
+      !member.start ||
+      body !== dateText(member.start) + ' – ' + dateText(member.expiry))
+  )
+    return null
+  if (baileys && ['ack', 'rejected'].includes(type)) {
+    const proof = await client.payment.findFirst({
+      where: { id: job.key.split(':').at(-1), userId: job.userId, sandbox },
+    })
+    if (
+      !proof ||
+      proof.status !== (type === 'ack' ? 'PENDING' : 'FAILED') ||
+      (type === 'rejected' &&
+        (member.proofAt || !['REGISTERED_UNPAID', 'PLAN_SELECTED_PENDING_PAYMENT'].includes(member.phase)))
+    )
+      return null
+  }
+  if (dialog) {
+    if (!job.userId || !phone || phone !== recipient) throw new Blocked('recipient-mismatch')
+    if (!member.optedAt || member.stoppedAt) throw new Blocked('no-consent')
+    const last = await client.agentEvent.findFirst({
+      where: { action: channel + '.inbound', subject: hash(phone) },
+      orderBy: { created: 'desc' },
+    })
+    member.inboundAt = last?.created
+  }
+  if (type === 'expiry' && (await client.user.findUnique({ where: { phone } }))) return null
   if (
     type === 'renewal' &&
     (member.expiry?.toISOString() !== job.payload.expiry ||
@@ -169,27 +242,33 @@ export async function dispatch(job) {
   )
     return null
   if (type === 'overdue' && member.phase !== 'PLAN_PAYMENT_OVERDUE') return null
-  if (type === 'welcome' && member.phase !== 'REGISTERED_UNPAID') return null
-  const menu = type === 'approval' ? await menuFor(job.userId) : {}
-  const messages = {
-    welcome:
-      'Welcome to Globus Fitness! ' +
-      reply({ language: 'en', intent: 'admission' }) +
-      ' Reply STOP to opt out.',
-    ack: 'Receipt received. Our team will independently verify the payment.',
-    approval: 'Admission approved. ' + body + '\n' + (menu.menu || ''),
-    selection: 'Selected ' + body + '. ' + bankText + ' Please send the receipt.',
-    activation: 'Membership confirmed. ' + body,
-    expiry: 'Your registration window has expired. You may register again anytime.',
-    overdue: 'Your selected plan payment is overdue. Please contact the gym.',
-    rejected: 'We could not verify your payment. Please contact the gym before resubmitting.',
-  }
+  if (
+    (type === 'welcome' || type === 'approval') &&
+    !admissionMessageAllowed(job, member, await admissionStatus(job.userId, client))
+  )
+    return null
+  const admission = ['welcome', 'approval'].includes(type)
+  const plan = admission ? await client.plan.findUnique({ where: { id: 'admission' } }) : null
+  if (admission && (plan?.currency !== 'LKR' || plan.amountMinor !== 250000)) throw new Blocked('check-plan')
+  if (
+    type === 'approval' &&
+    (!member.start || !member.expiry || member.expiry <= new Date() || member.phase !== 'ADMISSION_APPROVED')
+  )
+    throw new Blocked('stale-approval')
+  const menu = type === 'approval' && !dialog && !baileys ? await menuFor(job.userId, client) : {}
   const payload = outgoing(
     phone,
     member,
     type,
-    messages[type] || body,
+    renderMessage(
+      type,
+      member,
+      body,
+      plan,
+      (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
+    ),
     choices || (menu.choices?.length ? menu.choices : null),
+    job.payload.template,
   )
-  return payload ? send(payload) : null
+  return payload ? send(payload, job.key) : null
 }
