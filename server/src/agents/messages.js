@@ -1,3 +1,4 @@
+import { cleanupEnabled } from './admissionReminders.js'
 import { chatNotice } from './chatNotices.js'
 import { env } from '../config/env.js'
 import { bank, bankText } from './config.js'
@@ -36,12 +37,14 @@ Account number — {accountNumber}
 
 📌 *How to activate your membership*
 1️⃣ Pay by bank deposit or transfer within 48 hours of registration{deadline}.
-2️⃣ Reply here with your receipt or upload it at {dashboard}
-3️⃣ Our team will verify your payment and activate your membership.
+2️⃣ Send a receipt photo or PDF in this *WhatsApp chat*, or upload it through your *member dashboard*.
+{dashboard}
+
+3️⃣ Our system extracts the payment details and forwards them with your receipt to the admin dashboard. Our team verifies the payment before activating your membership.
 
 If you’ve already submitted your receipt, please wait for verification. No additional payment is required.
 
-Unpaid registrations without a receipt are removed after 48 hours.`,
+{cleanupNotice}`,
   approval: `✅ *Payment confirmed!*
 
 Hi {memberName}! 👋 We’ve verified your admission payment.
@@ -85,6 +88,10 @@ Reply STOP to unsubscribe.`,
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '')
 export function renderMessage(type, member, body, plan, greeting = greetingDefault, language = 'en', payload = {}) {
   const data = {
+    cleanupNotice: cleanupEnabled() ? 'Unpaid registrations without a receipt are removed after 48 hours.' : '',
+    due: member.user?.createdAt && new Date(+member.user.createdAt + 2 * day).toLocaleString('en-GB', {
+      timeZone: 'Asia/Colombo', dateStyle: 'medium', timeStyle: 'short',
+    }) + ' (UTC+05:30)',
     gymName: 'Globus Fitness Club',
     fullName: member.user?.name?.trim() || 'Member',
     dashboard: env.clientOrigin.replace(/\/$/, '') + '/member',

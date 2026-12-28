@@ -1,3 +1,4 @@
+import { scheduleAdmissionReminders, cleanupEnabled } from './admissionReminders.js'
 import { connection } from './providers/baileysConnection.js'
 import { Blocked } from './providers/dialog360Provider.js'
 import { db } from '../config/database.js'
@@ -106,12 +107,18 @@ export async function schedule(now = new Date()) {
     update: { heartbeat: now },
   })
   // Check the deadline on each worker heartbeat without accumulating minute jobs.
-  const cleanup = cfg.ENABLE_DESTRUCTIVE_CLEANUP && !cfg.CLEANUP_DRY_RUN
+  const cleanup = cleanupEnabled()
+  const admissionPaused = await db.agentControl.count({ where: { paused: true, agent: { in: [0, 2] } } })
+  if (!admissionPaused) await scheduleAdmissionReminders(db, now)
+    .catch(() => console.warn('Admission reminders unavailable. Retrying next minute.'))
   for (const agent of cleanup ? [6, 5] : [2, 6, 5]) {
-    const slot = agent === 5 && !baileys ? Math.floor((+now - 9000000) / day) : Math.floor(+now / 3600000)
+    // Align hourly renewal checks with the top of the hour in Sri Lanka.
+    const slot = agent === 5
+      ? Math.floor((+now + (baileys ? 19800000 : -9000000)) / (baileys ? 3600000 : day))
+      : Math.floor(+now / 3600000)
     await enqueue(db, agent, 'sweep', (baileys ? scope : '') + agent + ':' + slot, null)
   }
-  if (cleanup && !(await db.agentControl.count({ where: { paused: true, agent: { in: [0, 2] } } })))
+  if (cleanup && !admissionPaused)
     await sweep(2, now).catch(() => console.error('Unpaid registration cleanup failed. Retrying next minute.'))
   const old = new Date(+now - cfg.AI_RETENTION_DAYS * day)
   await db.agentJob.updateMany({
@@ -176,7 +183,7 @@ export async function processOne() {
   if (paused.includes(0)) return false
   const now = new Date()
   const excluded = ['context', 'human', 'setting']
-  if (baileys && !connection.connected()) excluded.push('send')
+  if (baileys && (!connection.connected() || paused.includes(1))) excluded.push('send')
   if (paused.includes(3) || paused.includes(4)) excluded.push('incoming')
   const job = await db.agentJob.findFirst({
     where: {
@@ -225,7 +232,7 @@ export async function processOne() {
   } catch (error) {
     if (job.kind === 'send' && error instanceof Blocked) {
       const defer =
-        error.message === 'disconnected' ||
+        error.message === 'disconnected' || error.message === 'incoming-pending' ||
         (error.message === 'rate-limited' && (baileys || job.attempts < 3))
       const failed = ['invalid-key', 'recipient-denied', 'rejected'].includes(error.message)
       await db.agentJob.updateMany({

@@ -296,3 +296,27 @@ test('chat language follows the current message and formats localized notices', 
     if (lang !== 'en') assert.doesNotMatch(reminder, /Monthly membership|Account holder|Renewal reminder/)
   }
 })
+
+test('admission and renewal reminders use the correct windows and receipt routes', async () => {
+  const { reminderWindow } = await import('../src/agents/admissionReminders.js')
+  const { renderMessage } = await import('../src/agents/messages.js')
+  const start = new Date('2026-12-20T04:30:00Z')
+  const at = hours => +start + hours * 3600000
+  for (const [hours,type] of [[24,'admission24'], [46,'admission46'], [48,null]]) {
+    assert.equal(reminderWindow(start, at(hours)), type)
+    assert.equal(reminderWindow(start, at(hours)-1), hours === 24 ? null : hours === 46 ? 'admission24' : 'admission46')
+  }
+  const member = { user:{createdAt:start,name:'Sam'},expiry:new Date(at(720)) }
+  const plan = {id:'monthly', title:'Monthly membership',amountMinor:250000}
+  for (const language of ['en','si','ta','singlish']) {
+    for (const type of ['admission24','admission46']) {
+      const text = renderMessage(type, member, null, plan, undefined, language)
+      assert.match(text, /22 Dec 2026.*10:00/)
+      assert.match(text, /WhatsApp/)
+      assert.match(text, /2,500/)
+      assert.doesNotMatch(text, /undefined|\{\w+\}/)
+    }
+  }
+  const reminder = renderMessage('renewal',member,null,null,undefined,'en',{plan,coverage:'19/01/2027 – 18/02/2027'})
+  assert.match(reminder, /select a renewal plan before sending your receipt/)
+})

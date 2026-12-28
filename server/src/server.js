@@ -27,6 +27,14 @@ server.on('error', (error) => {
 })
 
 if (env.production) {
+  const features = [
+    cfg.ENABLE_BACKGROUND_WORKERS && baileys && cfg.WHATSAPP_ENABLED && cfg.WHATSAPP_MODE === 'live' ? 'live' : 'limited',
+    cfg.ENABLE_DESTRUCTIVE_CLEANUP && !cfg.CLEANUP_DRY_RUN ? 'cleanup-on' : 'cleanup-off',
+    cfg.AI_ENABLED && cfg.AI_ALLOW_REAL_RECEIPTS && cfg.AI_PRIVACY_REVIEWED ? 'ocr-on' : 'ocr-off',
+    cfg.BILLING_CONFIRMED ? 'multi-month-on' : 'multi-month-off',
+  ]
+  void db.agentEvent.create({ data: { agent: 0, action: 'worker.config.' + features.join('.') } })
+    .catch(() => console.warn('Unable to record worker configuration'))
   void verifyProductionAI().catch(() => console.warn('Groq production check unavailable'))
 }
 const stopWorker = startWorker()

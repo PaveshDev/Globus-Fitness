@@ -125,6 +125,9 @@ test(
       assert.equal(sent[0].jid, phone + '@s.whatsapp.net')
       assert.match(sent[0].content.text, /Test bank/)
       assert.match(sent[0].content.text, /48 hours/)
+      assert.match(sent[0].content.text, /WhatsApp chat/)
+      assert.match(sent[0].content.text, /member dashboard/)
+      assert.match(sent[0].content.text, /admin dashboard/)
       assert.doesNotMatch(sent[0].content.text, /soldier/)
       const outbound = () => db.agentJob.findUnique({ where: { remote: remoteId(phone, 'out1') } })
       assert.equal((await outbound()).delivery, 'accepted')
@@ -209,6 +212,34 @@ test(
       assert.match(preview, /Monthly membership · LKR 2,500/)
       assert.doesNotMatch(preview, /Reply with|Test bank/)
       const pendingUser = await db.user.findUnique({ where: { phone: unpaid } })
+      const { scheduleAdmissionReminders } = await import('../../src/agents/admissionReminders.js')
+      const age = hours => db.user.update({
+        where: { id: pendingUser.id }, data: { createdAt: new Date(Date.now() - hours * 3600000) },
+      })
+      const remind = () => scheduleAdmissionReminders(db, new Date())
+      const prior = sent.length
+      await age(23)
+      await remind()
+      await drain()
+      assert.equal(sent.length, prior)
+      await age(24)
+      await remind()
+      await remind()
+      await drain()
+      assert.equal(sent.length, prior + 1)
+      assert.match(sent.at(-1).content.text, /Admission payment reminder/)
+      assert.match(sent.at(-1).content.text, /WhatsApp chat/)
+      await age(46)
+      await remind()
+      await remind()
+      await drain()
+      assert.equal(sent.length, prior + 2)
+      assert.match(sent.at(-1).content.text, /Final admission reminder/)
+      const reminder = await db.agentJob.findFirst({where: {userId: pendingUser.id, key:{contains:'send:admission46:'}}})
+      const { dispatch } = await import('../../src/agents/concierge.js')
+      await age(48)
+      assert.equal(await dispatch(reminder), null)
+      await age(46)
       await db.payment.create({
         data: {
           userId: pendingUser.id, planId: 'admission', amountMinor: 250000, sandbox: true,
@@ -217,6 +248,10 @@ test(
           billingAddress: 'private-slip', billingCity: 'Private',
         },
       })
+      assert.equal(await dispatch(reminder), null)
+      await remind()
+      await drain()
+      assert.equal(sent.length, prior + 2)
       const pendingPlans = await ask(unpaid, question + ' ')
       assert.match(pendingPlans, /Annual membership · LKR 25,000/)
       assert.match(pendingPlans, /reviewing your admission/)

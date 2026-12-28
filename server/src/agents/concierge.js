@@ -1,3 +1,4 @@
+import { reminderTypes, reminderWindow, eligibleAdmission, incomingPending } from './admissionReminders.js'
 import { wordsFor, planName, bankBlock, languageOf } from './chatCopy.js'
 import { memberAnswer, personalIntents } from './memberAnswers.js'
 export { memberReply } from './memberAnswers.js'
@@ -227,6 +228,15 @@ export async function dispatch(job, client = db) {
       member.phase === 'SUSPICIOUS_REVIEW')
   )
     return null
+  const reminder = reminderTypes.includes(type)
+  if (reminder) {
+    const now = new Date()
+    if (!baileys || !job.userId || reminderWindow(member.user.createdAt, now) !== type ||
+        !(await client.agentMembership.findFirst({
+          where: { ...eligibleAdmission(now), userId: job.userId }, select: { userId: true },
+        }))) return null
+    if (await incomingPending(client, job.userId)) throw new Blocked('incoming-pending')
+  }
   if (type === 'welcome' && Date.now() >= Number(member.user.createdAt || job.created) + 2 * day) return null
   if (
     baileys &&
@@ -263,7 +273,8 @@ export async function dispatch(job, client = db) {
     type === 'renewal' &&
     (member.expiry?.toISOString() !== job.payload.expiry ||
       member.expiry <= new Date() ||
-      (member.selected && member.proofAt))
+      member.proofAt || member.phase === 'SUSPICIOUS_REVIEW' ||
+      (job.payload.plan && job.payload.plan.id !== (member.selected || member.currentPlan)))
   )
     return null
   if (type === 'overdue' && member.phase !== 'PLAN_PAYMENT_OVERDUE') return null
@@ -272,7 +283,7 @@ export async function dispatch(job, client = db) {
     !admissionMessageAllowed(job, member, await admissionStatus(job.userId, client))
   )
     return null
-  const admission = ['welcome', 'approval'].includes(type)
+  const admission = reminder || ['welcome', 'approval'].includes(type)
   const plan = admission ? await client.plan.findUnique({ where: { id: 'admission' } }) : null
   if (admission && (plan?.currency !== 'LKR' || plan.amountMinor !== 250000)) throw new Blocked('check-plan')
   if (
@@ -309,7 +320,7 @@ export async function dispatch(job, client = db) {
       body,
       plan,
       (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
-      language, job.payload,
+      language, type === 'renewal' ? { ...job.payload, selected: member.selected } : job.payload,
     ),
     choices || (menu.choices?.length ? menu.choices : null),
     job.payload.template,

@@ -1,0 +1,55 @@
+import { cfg, sandbox, baileys } from './config.js'
+import { day, enqueue, scope, jobKey } from './supervisor.js'
+
+export const cleanupEnabled = () => cfg.ENABLE_DESTRUCTIVE_CLEANUP && !cfg.CLEANUP_DRY_RUN
+export const reminderTypes = ['admission24', 'admission46']
+
+export function reminderWindow(createdAt, now) {
+  const age = +now - +createdAt
+  if (age < day || age >= 2 * day) return null
+  return age >= 46 * day / 24 ? 'admission46' : 'admission24'
+}
+
+export function eligibleAdmission(now) {
+  return {
+    sandbox, registeredHere: true, phase: 'REGISTERED_UNPAID',
+    proofAt: null, start: null, expiry: null, optedAt: { not: null }, stoppedAt: null,
+    user: {
+      role: 'MEMBER',
+      createdAt: { gt: new Date(+now - 2 * day), lte: new Date(+now - day) },
+      payments: { every: {
+        sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] },
+        OR: [{ receipt: null }, { receipt: { reviewedAt: { not: null } } }],
+      } },
+    },
+  }
+}
+
+export async function incomingPending(client, userId) {
+  return client.agentJob.findFirst({
+    where: { userId, sandbox, kind: 'incoming', key: { startsWith: scope },
+      state: { in: ['pending', 'running'] } },
+    select: { key: true },
+  })
+}
+
+export async function scheduleAdmissionReminders(client, now) {
+  if (!baileys || !cfg.WHATSAPP_ENABLED) return
+  const members = await client.agentMembership.findMany({
+    where: eligibleAdmission(now),
+    select: { userId: true, user: { select: { createdAt: true } } },
+  })
+  if (!members.length) return
+  const existing = await client.agentJob.findMany({
+    where: { key: { in: members.map(({userId, user}) =>
+      jobKey('send', reminderWindow(user.createdAt, now) + ':' + userId)) } },
+    select: { userId: true },
+  })
+  const scheduled = new Set(existing.map(row => row.userId))
+  for (const { userId, user } of members) {
+    if (scheduled.has(userId)) continue
+    const type = reminderWindow(user.createdAt, now)
+    if (!type || await incomingPending(client, userId)) continue
+    await enqueue(client, 2, 'send', type + ':' + userId, userId, { type })
+  }
+}
