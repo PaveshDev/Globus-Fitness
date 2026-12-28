@@ -48,13 +48,14 @@ export function reply({ language, intent }, menu = '') {
   if (intent === 'thanks') return w.thanks
   if (intent === 'hours') return '🕒 *' + w.hours + '*\n\n' + w.daily + ' · 06:00 – 22:00'
   if (intent === 'equipment') return '🏋️ *' + w.equipment + '*\n\n' + w.gear
+  if (intent === 'plans' && !menu) return w.help
   if (intent === 'plans' && menu) return '📋 *' + w.menu + '*\n\n' + menu + '\n\n' + w.choose
   if (['plans', 'admission'].includes(intent))
     return '*' + w.admission + '* · LKR 2,500\n\n' + bankBlock(language) + '\n\n' + w.receipt
   return w.help
 }
 async function menuFor(userId, client = db, language = 'en') {
-  if ((await admissionStatus(userId, client)).status !== 'APPROVED') return {}
+  const { status } = await admissionStatus(userId, client)
   const rows = await client.plan.findMany({
     where: { active: true, id: { in: plans }, currency: 'LKR' },
     orderBy: { months: 'asc' },
@@ -64,7 +65,31 @@ async function menuFor(userId, client = db, language = 'en') {
     title: baileys ? planName(p, language) : planName(p, language).slice(0, 24),
     description: 'LKR ' + (p.amountMinor / 100).toLocaleString('en-US'),
   }))
-  return { choices, menu: choices.map((p) => p.id + '. ' + p.title + ' · ' + p.description).join('\n') }
+  return { status, rows, choices: status === 'APPROVED' ? choices : [] }
+}
+
+const planCopy = {
+  en: ['Available membership plans', 'Your one-time admission fee includes your first 30 days from registration. These plans are for renewals.', 'We’re reviewing your admission payment. You can choose a renewal plan after approval.', 'You can choose a renewal plan after admission is approved.', 'Average per month'],
+  ta: ['உறுப்பினர் திட்டங்கள்', 'ஒருமுறை செலுத்தும் சேர்க்கைக் கட்டணத்தில் பதிவு செய்த நாளிலிருந்து முதல் 30 நாட்கள் அடங்கும். இவை புதுப்பிப்புத் திட்டங்கள்.', 'உங்கள் சேர்க்கைக் கட்டணத்தைச் சரிபார்க்கிறோம். உறுதி செய்த பிறகு திட்டத்தைத் தேர்வு செய்யலாம்.', 'சேர்க்கை உறுதியான பிறகு திட்டத்தைத் தேர்வு செய்யலாம்.', 'மாதச் சராசரி'],
+  si: ['සාමාජිකත්ව සැලසුම්', 'එක් වරක් ගෙවන ඇතුළත් වීමේ ගාස්තුවට ලියාපදිංචි වූ දින සිට මුල් දින 30 ඇතුළත්. මේ සැලසුම් අලුත් කිරීම සඳහායි.', 'ඔබේ ගෙවීම පරීක්ෂා කරමින් පවතිනවා. තහවුරු කළ පසු සැලසුමක් තෝරන්න පුළුවන්.', 'ඇතුළත් වීම තහවුරු කළ පසු සැලසුමක් තෝරන්න පුළුවන්.', 'මාසික සාමාන්‍යය'],
+  singlish: ['Membership plans', 'Admission fee ekata register una dawase idan mul dawas 30 athulath. Me plans renew karanna.', 'Admission payment eka check karanawa. Confirm unama plan ekak thoranna puluwan.', 'Admission confirm unama plan ekak thoranna puluwan.', 'Maasekata saamaanya gana'],
+}
+
+export function planReply({ rows, status }, language, details) {
+  const w = wordsFor(language)
+  if (!rows.length) return w.help
+  const approved = status === 'APPROVED'
+  const [title, intro, pending, unpaid, average] = planCopy[language] || planCopy.en
+  const amount = value => 'LKR ' + value.toLocaleString('en-US')
+  const list = rows.map(row => {
+    const prefix = approved ? (plans.indexOf(row.id) + 1) + '. ' : '• '
+    const line = prefix + planName(row, language) + ' · ' + amount(row.amountMinor / 100)
+    return details && row.months > 1
+      ? line + '\n   ' + average + ' ≈ ' + amount(Math.round(row.amountMinor / 100 / row.months))
+      : line
+  })
+  const footer = approved ? w.choose : intro + '\n' + (status === 'PAYMENT_REQUIRED' ? unpaid : pending)
+  return ['📋 *' + (approved ? w.menu : title) + '*', list.join(details ? '\n\n' : '\n'), footer].join('\n\n')
 }
 export async function incoming(job) {
   const { userId, key, payload } = job
@@ -127,9 +152,17 @@ export async function incoming(job) {
   const local = fallback(text)
   if (/^(?:ok|👍|🙏)$/iu.test(text) && history[0]?.payload.language)
     local.language = history[0].payload.language
+  const followUp = history[0]?.payload.intent === 'plans' &&
+    /^(?:more |show |more plan )?(?:details?|info|tell me more|compare|விவரங்கள்|விபரம்|විස්තර|wisthara)[.!? ]*$/iu.test(text)
+  const catalogue = followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly fees?)\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
+  if (catalogue) {
+    local.intent = 'plans'
+    local.escalate = false
+    if (followUp && /^wisthara/i.test(text)) local.language = 'singlish'
+  }
   const restricted = /\[redacted\]|\b(?:nic|password|pin|secret|token|friend|someone else|another member|other members?|all customers|all members)\b|\w[’']s (?:membership|plan|payment)|මිතුර|நண்ப/i.test(text)
   const prediction =
-    safe && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks'].includes(local.intent) &&
+    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks'].includes(local.intent) &&
     (await ai.converse(
       text,
       history.reverse().map((h) => h.payload.intent),
@@ -142,16 +175,15 @@ export async function incoming(job) {
     await enqueue(db, 1, 'human', key, userId, { reason: 'Customer needs help' })
     answer.intent = 'help'
   }
-  const { menu, choices } = answer.intent === 'plans' ? await menuFor(userId, db, answer.language) : {}
-  const intent = answer.intent === 'plans' && !menu ? 'admission' : answer.intent
+  const { intent } = answer
   await serializable(async (tx) => {
     await enqueue(tx, 1, 'context', key, userId, answer)
     await enqueue(tx, 1, 'send', key, userId, {
       type: 'reply',
       intent,
       language: answer.language,
-      body: personalIntents.includes(intent) || intent === 'admission' ? '' : reply(answer, menu),
-      choices: choices?.length ? choices : null,
+      details: followUp || /details|compare|average/i.test(text),
+      body: personalIntents.includes(intent) || ['plans', 'admission'].includes(intent) ? '' : reply(answer),
     })
   })
 }
@@ -248,7 +280,10 @@ export async function dispatch(job, client = db) {
     (!member.start || !member.expiry || member.expiry <= new Date() || member.phase !== 'ADMISSION_APPROVED')
   )
     throw new Blocked('stale-approval')
-  const menu = type === 'approval' && !dialog && !baileys ? await menuFor(job.userId, client) : {}
+  const catalogue = type === 'reply' && intent === 'plans'
+  const menu = catalogue || (type === 'approval' && !dialog && !baileys)
+    ? await menuFor(job.userId, client, language) : {}
+  if (catalogue) body = planReply(menu, language, job.payload.details)
   // Number-only selections and asynchronous notifications inherit recent, consented chat language.
   if (baileys && !language && job.userId && (notice || !['welcome', 'test', 'reply'].includes(type))) {
     const recent = await client.agentJob.findFirst({

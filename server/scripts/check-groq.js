@@ -25,12 +25,12 @@ try {
     const lines = [
       'SYNTHETIC TEST ONLY', 'Bank: Sample Bank', 'Sender: Sample Sender',
       'Amount: LKR 2,500.00', 'Reference: DEMO8402', 'Date: 2026-01-02',
-      'Time: 10:15', 'Status: Successful',
+      'Remarks: December training', 'Time: 10:15', 'Status: Successful',
     ]
     lines.forEach((line, i) => ctx.fillText(line, 40, 65 + 70 * i))
     const file = validateFile(canvas.toBuffer('image/png'), 'image/png')
     const parsed = await readReceipt(file)
-    const passed = parsed && parsed.reference === 'DEMO8402' && parsed.amount === 2500 &&
+    const passed = parsed && parsed.remarks === 'December training' && parsed.reference === 'DEMO8402' && parsed.amount === 2500 &&
       parsed.currency === 'LKR' && parsed.bank === 'Sample Bank' && parsed.date === '2026-01-02' &&
       parsed.sender === 'Sample Sender' && /^10:15/.test(parsed.time) && /^successful$/i.test(parsed.status)
     console.log('Synthetic receipt fields:', passed ? 'pass' : 'needs review',

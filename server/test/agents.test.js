@@ -179,7 +179,7 @@ test('mocked synthetic vision, malformed input, mismatched currency and quota fa
   const input = [
     { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + image.toString('base64') } },
   ]
-  assert.deepEqual(await readReceipt(validateFile(bytes, 'image/png'), m.api), data)
+  assert.deepEqual(await readReceipt(validateFile(bytes, 'image/png'), m.api), { ...data, remarks: null })
   const content = m.calls[0].messages[1].content
   assert.equal(content[0].type, 'text')
   assert.ok(content[1].image_url.url.startsWith('data:image/jpeg;base64,'))
@@ -189,6 +189,8 @@ test('mocked synthetic vision, malformed input, mismatched currency and quota fa
   assert.deepEqual(validateExtraction(data, 250000), [])
   assert.ok(validateExtraction({ ...data, sender: null }, 250000).length)
   assert.ok(validateExtraction({ ...data, currency: 'USD' }, 250000).length)
+  assert.equal(receiptSchema.parse({ ...data, remarks: 'December training' }).remarks, 'December training')
+  assert.equal(receiptSchema.parse(data).remarks, null)
   assert.equal(receiptSchema.safeParse({ ...data, amount: 'wrong' }).success, false)
   const limited = mock(Object.assign(Error(), { status: 429 }))
   assert.equal(await limited.api.extract(input), null)

@@ -24,7 +24,7 @@ test(
       BAILEYS_SESSION_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
       BAILEYS_SESSION_ID: id,
       BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid].join(','),
-      BAILEYS_MAX_MESSAGES_PER_MINUTE: '25',
+      BAILEYS_MAX_MESSAGES_PER_MINUTE: '30',
       ENABLE_BACKGROUND_WORKERS: 'false',
       AI_ENABLED: 'false',
       PAYHERE_SANDBOX: 'true',
@@ -204,6 +204,10 @@ test(
       assert.match(await ask(phone, 'When is my next payment?'), /Renewal price · LKR 2,500/)
       assert.match(await ask(unpaid, "Show my friend's payment history"), /contact the gym team/)
       assert.match(await ask(phone, 'What is my NIC?'), /contact the gym team/)
+      const question = 'What are the available monthly plans?'
+      const preview = await ask(unpaid, question)
+      assert.match(preview, /Monthly membership · LKR 2,500/)
+      assert.doesNotMatch(preview, /Reply with|Test bank/)
       const pendingUser = await db.user.findUnique({ where: { phone: unpaid } })
       await db.payment.create({
         data: {
@@ -213,6 +217,12 @@ test(
           billingAddress: 'private-slip', billingCity: 'Private',
         },
       })
+      const pendingPlans = await ask(unpaid, question + ' ')
+      assert.match(pendingPlans, /Annual membership · LKR 25,000/)
+      assert.match(pendingPlans, /reviewing your admission/)
+      const details = await ask(unpaid, 'Details')
+      assert.match(details, /Average per month ≈ LKR 2,333/)
+      assert.doesNotMatch(details, /Reply with|Test bank/)
       const pending = await ask(unpaid, 'Did you receive my slip?')
       assert.match(pending, /Waiting for admin verification/)
       assert.doesNotMatch(pending, /Payment confirmed|private|Pay admission by|Test bank/i)
