@@ -24,7 +24,7 @@ test(
       BAILEYS_SESSION_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
       BAILEYS_SESSION_ID: id,
       BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid].join(','),
-      BAILEYS_MAX_MESSAGES_PER_MINUTE: '5',
+      BAILEYS_MAX_MESSAGES_PER_MINUTE: '20',
       ENABLE_BACKGROUND_WORKERS: 'false',
       AI_ENABLED: 'false',
       PAYHERE_SANDBOX: 'true',
@@ -132,14 +132,14 @@ test(
       for (const status of [2, 3, 4, 3]) await receipts(sock, [{ key, update: { status } }])
       await drain()
       assert.equal((await outbound()).delivery, 'read')
-      const inbound = async (body, offset) =>
+      const inbound = async (body, offset, sender = phone) =>
         receiveBatch(
           sock,
           {
             type: 'notify',
             messages: [
               {
-                key: { ...key, id: body, fromMe: false },
+                key: { ...key, remoteJid: sender + '@s.whatsapp.net', id: body, fromMe: false },
                 messageTimestamp: Math.floor(Date.now() / 1000) + offset,
                 message: { conversation: body },
               },
@@ -188,6 +188,35 @@ test(
         assert.equal(only.length, 1)
         assert.match(only[0].content.text, number === cash ? /Payment confirmed/ : /Test bank/)
       }
+      const ask = async (sender, body) => {
+        const before = sent.length
+        await inbound(body, 4, sender)
+        await drain()
+        assert.equal(sent.length, before + 1, body)
+        assert.equal(sent.at(-1).jid, sender + '@s.whatsapp.net')
+        return sent.at(-1).content.text
+      }
+      assert.match(await ask(phone, 'What is my current plan?'), /Monthly membership/)
+      assert.match(await ask(phone, 'When did I join?'), /Registered/)
+      assert.match(await ask(phone, 'Show my payment history'), /Admission fee · LKR 2,500/)
+      assert.match(await ask(unpaid, 'Show recent payments'), /No confirmed payments/)
+      assert.match(await ask(unpaid, 'How much do I owe?'), /Pay admission by/)
+      assert.match(await ask(phone, 'When is my next payment?'), /Renewal price · LKR 2,500/)
+      assert.match(await ask(unpaid, "Show my friend's payment history"), /contact the gym team/)
+      assert.match(await ask(phone, 'What is my NIC?'), /contact the gym team/)
+      const pendingUser = await db.user.findUnique({ where: { phone: unpaid } })
+      await db.payment.create({
+        data: {
+          userId: pendingUser.id, planId: 'admission', amountMinor: 250000, sandbox: true,
+          description: 'Test admission', provider: 'BANK_TRANSFER', status: 'PENDING',
+          idempotencyKey: randomUUID(), billingName: 'Private', billingEmail: 'private@example.com',
+          billingAddress: 'private-slip', billingCity: 'Private',
+        },
+      })
+      const pending = await ask(unpaid, 'Did you receive my slip?')
+      assert.match(pending, /Waiting for admin verification/)
+      assert.doesNotMatch(pending, /Payment confirmed|private|Pay admission by|Test bank/i)
+      assert.match(await ask(phone, 'When was my last payment?'), /Admission fee · LKR 2,500/)
       let attempts = 0
       sock.sendMessage = async () => {
         attempts++
