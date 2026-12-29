@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { api } from '../../services/api.js'
 import { accountPath, useAuth } from '../../context/AuthContext.js'
 
 export default function Login() {
   const { user, setUser } = useAuth()
-  const navigate = useNavigate()
+  const { state } = useLocation()
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -18,7 +18,6 @@ export default function Login() {
     try {
       const result = await api('/auth/login', { method: 'POST', body: { phone, password } })
       setUser(result.user)
-      navigate(accountPath(result.user), { replace: true })
     } catch (error) { setError(error.message) }
     finally { setBusy(false) }
   }
@@ -28,14 +27,16 @@ export default function Login() {
       <div className="auth-shell">
         <div className="auth-copy"><p className="eyebrow">CLUB LOGIN</p><h1>Welcome back</h1><p>Sign in with your registered phone number to access your member profile or admin dashboard.</p></div>
         <form className="auth-form" onSubmit={submit}>
+          {state?.requiresLogin && !error && <p className="form-status" role="status">
+            {state.expired ? 'Your session expired. Please sign in again.' : 'Please sign in to continue. Your session may have expired.'}
+          </p>}
           <div className="field-group"><label htmlFor="login-phone">Phone number</label><input id="login-phone" type="tel" autoComplete="username" placeholder="0771234567" required maxLength={25} value={phone} onChange={(event) => setPhone(event.target.value)} /></div>
           <div className="field-group"><label htmlFor="login-password">Password</label><input id="login-password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
           {error && <p className="form-status error" role="alert">{error}</p>}
           <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
-          <p className="auth-footer">New to Globus? <Link to="/register">Create an account</Link></p>
+          <p className="auth-footer">New to Globus? <Link to="/register">Register now</Link></p>
         </form>
       </div>
     </section>
   )
 }
-

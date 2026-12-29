@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
 import { accountPath, useAuth } from '../../context/AuthContext.js'
@@ -44,7 +44,7 @@ function validatePassword(value) {
 
 export default function Register() {
   const { user, setUser } = useAuth()
-  const navigate = useNavigate()
+  const [registered, setRegistered] = useState(false)
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
   const [submitMessage, setSubmitMessage] = useState('')
@@ -103,14 +103,15 @@ export default function Register() {
     try {
       const details = { whatsappConsent, name: form.name, phone: form.phone, nic: form.nic, password: form.password }
       const result = await api('/auth/register', { method: 'POST', body: details })
+      setRegistered(true)
       setUser(result.user)
-      navigate(accountPath(result.user), { replace: true })
     } catch (error) {
       setSubmitMessage(error.message)
       if (error.fields) setErrors(error.fields)
     } finally { setSubmitting(false) }
   }
 
+  if (registered && user) return <Navigate to="/welcome" state={{ registered }} replace />
   if (user) return <Navigate to={accountPath(user)} replace />
   return (
     <section className="container auth-page">

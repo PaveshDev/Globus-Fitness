@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.js'
 import WorkoutBackdrop from '../components/home/WorkoutBackdrop.jsx'
 
 export default function MemberLayout({ admin = false }) {
-  const { user, loading, error, refresh, logout } = useAuth()
+  const { user, loading, error, expired, logout } = useAuth()
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   if (loading)
@@ -13,16 +13,8 @@ export default function MemberLayout({ admin = false }) {
         Loading your account…
       </section>
     )
-  if (error)
-    return (
-      <section className="container account-page">
-        <p role="alert">{error}</p>
-        <button className="button button-outline" onClick={refresh}>
-          Try again
-        </button>
-      </section>
-    )
-  if (!user) return <Navigate to="/login" replace />
+  if (error) return null
+  if (!user) return <Navigate to="/login" state={{ expired, requiresLogin: true }} replace />
   if (!admin && user.role === 'ADMIN') return <Navigate to="/admin" replace />
   if (admin && user.role !== 'ADMIN') return <Navigate to="/member" replace />
   async function signOut() {

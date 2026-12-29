@@ -31,14 +31,18 @@ video.intro-film.playing { opacity: 1; }
 .intro-sign img { border-radius: 8px; }
 .intro-sign small { display: block; font-size: 13px; font-weight: 500; color: var(--club-gold); }
 .club-intro h1 {
-  font: 400 clamp(38px, 10.6vw, 124px)/1.12 Anton, Impact, sans-serif;
+  font: 400 clamp(38px, 8vw, 96px)/1.12 Anton, Impact, sans-serif;
+  max-width: 17ch;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   text-transform: uppercase;
   margin: 0 0 24px;
   text-shadow: 0 2px 24px #0007;
 }
+.club-intro h1:focus { outline: none; }
 .club-intro h1 span { color: var(--club-gold); }
 .intro-pane {
-  width: min(100%, 400px);
+  width: min(100%, 460px);
   padding: 18px 22px;
   border-radius: 8px;
   background: linear-gradient(110deg, #ffffff13, transparent), #090a0ac4;
@@ -53,18 +57,36 @@ video.intro-film.playing { opacity: 1; }
   content: '';
   display: block;
   height: 100%;
-  width: 40%;
+  width: 100%;
   background: var(--club-gold);
 }
-.intro-pane button {
-  margin-top: 10px;
+.intro-label {
+  margin-bottom: 12px;
+  font-weight: 700;
+  color: var(--club-gold);
+}
+.intro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
+.intro-actions > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   color: var(--club-gold);
+  font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+.intro-actions > :first-child {
+  background: var(--club-gold);
+  color: var(--club-black);
+  padding: 0 18px;
+  text-decoration: none;
+  border-radius: 5px;
+}
+.intro-actions button:disabled { opacity: .7; }
+.intro-actions > :focus-visible { outline: 2px solid white; outline-offset: 4px; }
 @media (prefers-reduced-motion: no-preference) {
-  .intro-track::after { animation: intro-bar 1.6s var(--ease-out) infinite alternate; }
+  .intro-track::after { animation: intro-bar 3s linear both; transform-origin: left; }
   .intro-copy { animation: club-enter var(--enter) both; }
 }
-@keyframes intro-bar { to { transform: translateX(150%); } }
+@keyframes intro-bar { from { transform: scaleX(0); } }

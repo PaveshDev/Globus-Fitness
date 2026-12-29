@@ -1,66 +1,125 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
 import ClubIntro from '../components/common/ClubIntro.jsx'
 import { AuthContext } from './AuthContext.js'
 import { api } from '../services/api.js'
 
 export default function AuthProvider({ children }) {
-  const [starting, setStarting] = useState(true)
-  const [user, setUser] = useState(null)
+  const { pathname } = useLocation()
+  const [user, saveUser] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const refresh = useCallback(async () => {
-    setLoading(true)
+  const [issue, setIssue] = useState(navigator.onLine ? '' : 'offline')
+  const [retrying, setRetrying] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const pending = useRef(null)
+  const protectedPage = /^\/(admin|member)(\/|$)/.test(pathname)
+
+  const setUser = useCallback(value => {
+    pending.current?.abort()
+    saveUser(value)
+    setLoading(false)
+    setRetrying(false)
     setError('')
-    try { setUser((await api('/auth/me')).user) }
-    catch (error) {
-      if (error.status === 401) setUser(null)
-      else setError(error.message)
-    } finally { setLoading(false) }
+    setExpired(false)
+    setIssue('')
   }, [])
-  useEffect(() => {
-    let controller
-    let disposed = false
-    let retry
-    const deadline = Date.now() + 75000
-    async function connect() {
-      controller = new AbortController()
-      const timeout = setTimeout(() => controller.abort(), 15000)
-      const request = { signal: controller.signal, cache: 'no-store' }
-      try {
-        const ready = await api('/ready', request)
-        if (ready.status !== 'ok' || ready.database !== 'connected') throw new Error('Service starting')
-        const session = await api('/auth/me', request).catch(err => {
-          if (err.status === 401) return { user: null }
-          throw err
-        })
-        if (!disposed && session.user) setUser(current => current ?? session.user)
-      } catch {
-        if (disposed) return
-        if (Date.now() < deadline) {
-          retry = setTimeout(connect, 3000)
-          return
-        }
-        setError('The gym service is unavailable. Please refresh to try again.')
-      } finally {
-        clearTimeout(timeout)
-      }
-      if (!disposed) {
+
+  const connect = useCallback(async (manual = false) => {
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
+    const { signal } = controller
+    const timeout = setTimeout(() => controller.abort('timeout'), 15000)
+    try {
+      const options = { signal, cache: 'no-store', background: true }
+      const ready = await api('/ready', options)
+      if (ready.status !== 'ok' || ready.database !== 'connected') throw new Error('Unavailable')
+      const session = await api('/auth/me', options).catch(err => {
+        if (err.status === 401) return { user: null }
+        throw err
+      })
+      if (signal.aborted) return
+      if (!session.user && manual) setExpired(true)
+      saveUser(session.user)
+      setError('')
+      if (manual) setIssue('')
+    } catch {
+      if (signal.aborted && signal.reason !== 'timeout') return
+      setError('Unable to connect to the gym.')
+      if (manual) setIssue(navigator.onLine ? 'service' : 'offline')
+    } finally {
+      clearTimeout(timeout)
+      if (!signal.aborted || signal.reason === 'timeout') {
         setLoading(false)
-        setStarting(false)
+        setRetrying(false)
       }
     }
-    connect()
-    return () => {
-      disposed = true
-      controller.abort()
-      clearTimeout(retry)
-    }
   }, [])
+
+  const retry = useCallback(() => {
+    setError('')
+    setRetrying(true)
+    void connect(true)
+  }, [connect])
+
+  useEffect(() => {
+    const offline = () => setIssue('offline')
+    const unavailable = () => setIssue(navigator.onLine ? 'service' : 'offline')
+    const online = retry
+    const expire = () => {
+      setUser(null)
+      setExpired(true)
+    }
+    window.addEventListener('offline', offline)
+    window.addEventListener('online', online)
+    window.addEventListener('club:unavailable', unavailable)
+    window.addEventListener('club:expired', expire)
+    const warmup = setTimeout(() => {
+      if (navigator.onLine) void connect()
+    }, 0)
+    return () => {
+      clearTimeout(warmup)
+      pending.current?.abort()
+      window.removeEventListener('offline', offline)
+      window.removeEventListener('online', online)
+      window.removeEventListener('club:unavailable', unavailable)
+      window.removeEventListener('club:expired', expire)
+    }
+  }, [connect, retry, setUser])
+
+  // A sleeping instance may take several attempts. Keep public pages usable throughout.
+  useEffect(() => {
+    if (!error || issue) return
+    let attempt = 0
+    let timer
+    let stopped = false
+    async function warmup() {
+      await connect()
+      attempt++
+      if (!stopped && attempt < 4) timer = setTimeout(warmup, 3000 * 2 ** attempt)
+    }
+    timer = setTimeout(warmup, 3000)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [connect, error, issue])
+
   async function logout() {
     try { await api('/auth/logout', { method: 'POST' }) }
     catch (error) { if (error.status !== 401) throw error }
     setUser(null)
   }
-  if (starting) return <ClubIntro onBrowse={() => setStarting(false)} />
-  return <AuthContext.Provider value={{ user, setUser, loading, error, refresh, logout }}>{children}</AuthContext.Provider>
+
+  const recovery = issue || (protectedPage && (error || retrying) ? 'service' : '')
+  return (
+    <AuthContext.Provider value={{ user, setUser, loading, error, expired, logout }}>
+      <div hidden={!!recovery} style={recovery ? undefined : { display: 'contents' }}>
+        {recovery && protectedPage ? null : children}
+      </div>
+      {recovery && <ClubIntro mode={recovery} busy={retrying} onRetry={retry}
+        onHome={() => { setIssue(''); setExpired(false) }} />}
+    </AuthContext.Provider>
+  )
 }
