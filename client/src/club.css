@@ -209,7 +209,7 @@
   .hero-actions .icon { display: none; }
 }
 .plans-grid { display: grid; }
-.plan-card p, .membership-note, .club-admission p {
+.plan-card p, .membership-note {
   color: var(--club-muted);
   margin-top: 6px;
   font-size: 13px;
@@ -263,9 +263,8 @@
               linear-gradient(0deg, #070808cb, #07080826 64%, #07080830);
 }
 .workout-area .section { background: transparent; }
-.workout-area .club-admission { background: linear-gradient(90deg,#090a0bda 35%,#090a0b55 80%); }
 .workout-area .plan-card, .workout-area .location-card { background: #090a0be6; }
-.workout-area :is(.jersey-order-grid p,.contact-subtitle,.membership-note,.club-admission p) { color: #dedede; }
+.workout-area :is(.jersey-order-grid p,.contact-subtitle,.membership-note) { color: #dedede; }
 .workout-area .jersey-order-grid {
   background: #090a0ba6;
   padding: clamp(16px,3vw,36px);
@@ -274,7 +273,6 @@
 @media (max-width: 760px) {
   .workout-stage::after { background: linear-gradient(180deg, #06070733, #060707b0 60%); }
   .workout-area .membership-section { padding-top: clamp(166px, 25svh, 230px); }
-  .workout-area .club-admission { background: #090a0bc9; }
 }
 .equipment-card, .equipment-photo, .equipment-filters button, .location-card, .jersey-preview,
 .location-map-wrapper, .location-icon { border-radius: 6px; }
@@ -332,24 +330,22 @@ body:has(.machine-preview[open]) { overflow: hidden; }
 .equipment-category, .location-icon { border: none; background: none; padding: 0; }
 .equipment-copy p { color: var(--club-muted); }
 .section-heading > p, .contact-subtitle, .location-sub { color: var(--club-muted); }
-.club-admission, .plan-card { padding: 28px; background: var(--club-black); border: 1px solid #ffffff26; border-radius: 6px; }
-.club-admission {
+.plans-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
+.plan-card {
   display: flex;
-  gap: 24px;
-  align-items: center;
-  justify-content: space-between;
-  border-left: 4px solid var(--club-gold);
-  padding-block: 46px;
+  flex-direction: column;
+  padding: clamp(22px, 3vw, 36px);
+  border: 1px solid #ffffff30;
+  border-radius: 6px;
 }
-.club-admission p { max-width: 620px; font-size: 15px; }
-.club-admission .button { flex-shrink: 0; }
-.membership-section h3 { font-weight: 700; font-size: 22px; }
-.club-admission h3 span { display: inline-block; color: var(--club-gold); }
-.renewal-title { margin-block: 36px 18px; }
-.plans-grid { grid-template-columns: repeat(4,1fr); gap: 16px; }
-.plan-card h4 { font-weight: 700; color: var(--club-gold); }
-.plan-card .plan-price { color: white; font-size: 26px; font-weight: 800; }
-.plan-card .button { width: 100%; margin-top: 20px; }
+.plan-card.monthly-plan { border-top: 3px solid var(--club-gold); }
+.plan-card h3 { color: var(--club-gold); font-weight: 700; font-size: 22px; }
+.plan-card p { font-size: 16px; }
+.plan-card .plan-price { color: white; font-size: clamp(28px, 3vw, 36px); font-weight: 800; }
+.plan-price span { color: var(--club-muted); font-size: 16px; font-weight: 500; }
+.plan-card .button { align-self: flex-start; margin-top: 24px; }
+.plan-card .walk-in-hours { display: flex; align-items: center; gap: 10px; color: white; margin-top: auto; padding-block: 26px 10px; }
+.walk-in-hours .icon { color: var(--club-gold); }
 .membership-note { margin-top: 24px; }
 .location-icon, .jersey-preview:hover, .location-map-wrapper { box-shadow: none; }
 .location-label, .size-measuring-guide dt, .jersey-size-guide summary, .size-chart-notice strong,
@@ -406,8 +402,8 @@ body:has(.machine-preview[open]) { overflow: hidden; }
   .header-inner { min-height: 68px; }
   .auth-page .auth-shell { padding: 0; gap: 24px; grid-template-columns: minmax(0,1fr); }
   .brand img, .brand:hover img { width: 44px; height: 44px; }
-  .club-admission { flex-direction: column; align-items: stretch; padding: 20px; }
-  .club-admission h3 span { display: block; }
+  .plans-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .plan-card .button { width: 100%; }
   .location-actions .button { flex-basis: auto; }
 }
 @media (max-width: 600px) {
@@ -415,12 +411,7 @@ body:has(.machine-preview[open]) { overflow: hidden; }
   .section h2 { font-size: clamp(32px, 10vw, 38px); text-wrap: balance; }
   .equipment-filters { grid-template-columns: repeat(2,1fr); gap: 8px; }
   .membership-section h3 { font-size: clamp(18px, 5.5vw, 22px); }
-  .club-admission .button, .jersey-order .button { padding-inline: 8px; }
-  .plans-grid { gap: 12px; }
-  .plan-card { display: flex; flex-direction: column; padding: 16px 12px; }
-  .plan-card .plan-price { font-size: clamp(18px,5vw,24px); line-height: 1.35; }
-  .plan-card .button { padding-inline: 6px; }
-  .plan-card p { font-size: 12px; flex-grow: 1; }
+  .jersey-order .button { padding-inline: 8px; }
   .size-measuring-guide { grid-template-columns: 1fr; }
   .size-unit-toggle button { min-height: 44px; }
   .footer-inner > span { font-size: 11px; }
@@ -434,7 +425,7 @@ body:has(.machine-preview[open]) { overflow: hidden; }
   .plan-card { transition: border-color var(--quick); }
   .plan-card:is(:hover,:focus-within) { border-color: var(--club-gold); }
   @supports (animation-timeline: view()) {
-    .club-admission, .jersey-preview, .location-grid {
+    .plans-grid, .jersey-preview, .location-grid {
       animation: unveil linear backwards;
       animation-timeline: view();
       animation-range: entry 0% entry 35%;

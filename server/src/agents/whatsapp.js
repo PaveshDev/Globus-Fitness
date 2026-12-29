@@ -139,6 +139,9 @@ export async function ingest(tx, event) {
           continue
         const phone = dialog ? recipient : normalizePhone(message.from)
         if (!phone || !message.id || (cfg.WHATSAPP_MODE === 'test' && !recipients.includes(phone))) continue
+        // Leave non-member conversations entirely in the gym's WhatsApp inbox.
+        const user = await tx.user.findUnique({ where: { phone }, select: { id: true, createdAt: true, role: true } })
+        if (user?.role !== 'MEMBER') continue
         const id = hash(message.id)
         const timestamp = Number(message.timestamp) * 1000
         if (
@@ -162,11 +165,6 @@ export async function ingest(tx, event) {
               created: new Date(timestamp),
             },
           })
-        const user = await tx.user.findUnique({ where: { phone }, select: { id: true, createdAt: true } })
-        if (!user) {
-          await enqueue(tx, 1, 'human', key, null, { reason: 'Unregistered sender', phone })
-          continue
-        }
         const text = String(
           message.text?.body ||
             message.interactive?.button_reply?.id ||

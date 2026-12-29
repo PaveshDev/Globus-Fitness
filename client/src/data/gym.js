@@ -69,13 +69,8 @@ export const equipment = [
 ]
 
 // Owner-provided prices. Keep plan terms here for the future membership phase.
-export const admissionFee = 2500
-export const membershipPlans = [
-  { id: 'monthly', title: 'Monthly', price: 2500, period: '1 month', description: 'Start with a month. Build your routine one session at a time.' },
-  { id: 'quarterly', title: '3 months', price: 7000, period: '3 months', description: 'Give yourself time to settle in and keep showing up.' },
-  { id: 'half-year', title: '6 months', price: 12000, period: '6 months', description: 'Make training a regular part of the months ahead.' },
-  { id: 'annual', title: '1 year', price: 25000, period: '12 months', description: 'Set your sights on a full year of consistent training.' },
-]
+export const monthlyFee = 2500
+export const dayPassFee = 150
 
 export function formatPrice(value) {
   return `Rs. ${new Intl.NumberFormat('en-LK').format(value)}`

@@ -133,7 +133,11 @@ export async function receipts(sock, events) {
     const phone = await identify(sock, key)
     if (!eligible(phone)) continue
     const remote = remoteId(phone, key.id)
-    await serializable((tx) => enqueue(tx, 1, 'status', hash(remote + status), null, { remote, status }))
+    await serializable(async tx => {
+      const user = await tx.user.findUnique({ where: { phone }, select: { role: true } })
+      if (user?.role === 'MEMBER')
+        await enqueue(tx, 1, 'status', hash(remote + status), null, { remote, status })
+    })
   }
 }
 
@@ -148,9 +152,9 @@ export async function sendText(manager, { phone, body }, key) {
       throw new Blocked('inactive-job')
     const member = await tx.agentMembership.findUnique({
       where: account(job.userId),
-      include: { user: { select: { phone: true } } },
+      include: { user: { select: { phone: true, role: true } } },
     })
-    if (!member?.optedAt || member.stoppedAt || member.optedAt > job.created || member.user.phone !== phone)
+    if (!member?.optedAt || member.stoppedAt || member.optedAt > job.created || member.user.phone !== phone || member.user.role !== 'MEMBER')
       throw new Blocked('recipient-changed')
     const action = scope + 'attempt'
     if (await tx.agentEvent.count({ where: { action, subject: key } })) throw new Blocked('duplicate-attempt')

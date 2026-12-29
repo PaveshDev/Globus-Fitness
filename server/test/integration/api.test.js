@@ -105,7 +105,7 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       assert.equal(result.data.fields.merchant_secret, undefined)
       const repeat = await request('/payments/checkout', { method: 'POST', body })
       assert.equal(repeat.data.paymentId, order)
-      assert.equal((await request('/payments/checkout', { method: 'POST', body: { ...body, planId: 'annual' } })).response.status, 409)
+      assert.equal((await request('/payments/checkout', { method: 'POST', body: { ...body, planId: 'annual' } })).response.status, 400)
       const stored = await db.payment.findUnique({ where: { id: order } })
       assert.equal(stored.status, 'PENDING')
       assert.equal(stored.amountMinor, 250000)

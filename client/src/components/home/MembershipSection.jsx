@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { admissionFee, formatPrice, membershipPlans } from '../../data/gym.js'
+import { dayPassFee, formatPrice, monthlyFee } from '../../data/gym.js'
 import Icon from '../common/Icon.jsx'
 
 export default function MembershipSection() {
@@ -12,23 +12,21 @@ export default function MembershipSection() {
             <h2 id="membership-title">Join Globus Fitness</h2>
           </div>
         </div>
-        <div className="club-admission">
-          <div>
-            <h3>One-time admission <span>{formatPrice(admissionFee)}</span></h3>
-            <p>Your first 30 days start at registration. Pay and submit your receipt within 48 hours. Gym equipment and lockers are included. You only pay admission once, even if you take a break.</p>
-          </div>
-          <Link to="/register" className="button button-primary">Register &amp; pay admission<Icon name="arrow" /></Link>
-        </div>
-        <h3 className="renewal-title">Renew after your first 30 days</h3>
         <div className="plans-grid">
-          {membershipPlans.map((plan) => (
-            <article className="plan-card" key={plan.id}>
-              <h4>{plan.period}</h4>
-              <p className="plan-price">{formatPrice(plan.price)}</p>
-              <p>Avg. {formatPrice(Math.round(plan.price / parseInt(plan.period, 10)))} / month</p>
-              <Link to="/register" className="button button-outline" aria-label={`Register for ${plan.period}`}>Register<Icon name="arrow" /></Link>
-            </article>
-          ))}
+          <article className="plan-card monthly-plan">
+            <h3>Monthly membership</h3>
+            <p className="plan-price">{formatPrice(monthlyFee)} <span>/ 30 days</span></p>
+            <p>Your one-time admission fee covers your first 30 days from registration. Pay within 48 hours, then renew for {formatPrice(monthlyFee)} every 30 days.</p>
+            <Link to="/register" className="button button-primary" aria-label="Register for monthly membership">
+              Register<Icon name="arrow" />
+            </Link>
+          </article>
+          <article className="plan-card">
+            <h3>Day pass</h3>
+            <p className="plan-price">{formatPrice(dayPassFee)} <span>/ day</span></p>
+            <p>Walk in and pay the staff member in charge at the gym. No registration, admission fee or monthly commitment.</p>
+            <p className="walk-in-hours"><Icon name="time" /> Open daily · 6 AM – 10 PM</p>
+          </article>
         </div>
         <p className="membership-note">
           Have a question about admission, dates, or payment options? <a href="#contact">Get in touch with our gym staff directly.</a>

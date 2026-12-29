@@ -77,7 +77,7 @@ test('webhook filters strangers, deduplicates text and statuses, records STOP, S
   const jobs = new Map(),
     profile = { ...member }
   const tx = {
-    user: { findUnique: () => ({ id: 'm', createdAt: new Date(0) }) },
+    user: { findUnique: () => ({ id: 'm', role: 'MEMBER', createdAt: new Date(0) }) },
     agentMembership: { findUnique: () => profile, update: ({ data }) => Object.assign(profile, data) },
     agentEvent: { create: () => {} },
     agentJob: {

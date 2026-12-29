@@ -58,10 +58,10 @@ export function reply({ language, intent }, menu = '') {
 async function menuFor(userId, client = db, language = 'en') {
   const { status } = await admissionStatus(userId, client)
   const rows = await client.plan.findMany({
-    where: { active: true, id: { in: plans }, currency: 'LKR' },
+    where: { active: true, id: { in: [...plans, 'day-pass'] }, currency: 'LKR' },
     orderBy: { months: 'asc' },
   })
-  const choices = rows.map((p) => ({
+  const choices = rows.filter(row => plans.includes(row.id)).map((p) => ({
     id: String(plans.indexOf(p.id) + 1),
     title: baileys ? planName(p, language) : planName(p, language).slice(0, 24),
     description: 'LKR ' + (p.amountMinor / 100).toLocaleString('en-US'),
@@ -70,36 +70,34 @@ async function menuFor(userId, client = db, language = 'en') {
 }
 
 const planCopy = {
-  en: ['Available membership plans', 'Your one-time admission fee includes your first 30 days from registration. These plans are for renewals.', 'We’re reviewing your admission payment. You can choose a renewal plan after approval.', 'You can choose a renewal plan after admission is approved.', 'Average per month'],
-  ta: ['உறுப்பினர் திட்டங்கள்', 'ஒருமுறை செலுத்தும் சேர்க்கைக் கட்டணத்தில் பதிவு செய்த நாளிலிருந்து முதல் 30 நாட்கள் அடங்கும். இவை புதுப்பிப்புத் திட்டங்கள்.', 'உங்கள் சேர்க்கைக் கட்டணத்தைச் சரிபார்க்கிறோம். உறுதி செய்த பிறகு திட்டத்தைத் தேர்வு செய்யலாம்.', 'சேர்க்கை உறுதியான பிறகு திட்டத்தைத் தேர்வு செய்யலாம்.', 'மாதச் சராசரி'],
-  si: ['සාමාජිකත්ව සැලසුම්', 'එක් වරක් ගෙවන ඇතුළත් වීමේ ගාස්තුවට ලියාපදිංචි වූ දින සිට මුල් දින 30 ඇතුළත්. මේ සැලසුම් අලුත් කිරීම සඳහායි.', 'ඔබේ ගෙවීම පරීක්ෂා කරමින් පවතිනවා. තහවුරු කළ පසු සැලසුමක් තෝරන්න පුළුවන්.', 'ඇතුළත් වීම තහවුරු කළ පසු සැලසුමක් තෝරන්න පුළුවන්.', 'මාසික සාමාන්‍යය'],
-  singlish: ['Membership plans', 'Admission fee ekata register una dawase idan mul dawas 30 athulath. Me plans renew karanna.', 'Admission payment eka check karanawa. Confirm unama plan ekak thoranna puluwan.', 'Admission confirm unama plan ekak thoranna puluwan.', 'Maasekata saamaanya gana'],
+  en: ['Training options', 'Day pass', 'Walk in and pay the staff at the gym. No registration or admission fee.', 'The one-time admission fee covers your first 30 days. Renew every 30 days after that.', 'We’re reviewing your admission payment. Please wait for confirmation.', 'Reply 1 to renew your monthly membership for 30 days.'],
+  ta: ['பயிற்சி முறைகள்', 'ஒரு நாள் கட்டணம்', 'நேரில் வந்து பொறுப்பாளரிடம் செலுத்துங்கள். பதிவோ சேர்க்கைக் கட்டணமோ தேவையில்லை.', 'சேர்க்கைக் கட்டணத்தில் முதல் 30 நாட்கள் அடங்கும். பின்னர் 30 நாட்களுக்கு ஒருமுறை புதுப்பிக்கலாம்.', 'உங்கள் சேர்க்கைக் கட்டணத்தைச் சரிபார்க்கிறோம். உறுதிப்படுத்தும் வரை காத்திருக்கவும்.', '30 நாட்களுக்குப் புதுப்பிக்க 1 எனப் பதிலளிக்கவும்.'],
+  si: ['පුහුණු විකල්ප', 'දිනක ගාස්තුව', 'ජිම් එකේ භාරකරුට ගෙවන්න. ලියාපදිංචියක් හෝ ඇතුළත් වීමේ ගාස්තුවක් අවශ්‍ය නැහැ.', 'ඇතුළත් වීමේ ගාස්තුවට මුල් දින 30 ඇතුළත්. ඉන්පසු දින 30කට වරක් අලුත් කරන්න.', 'ගෙවීම පරීක්ෂා කරනවා. තහවුරු කරන තුරු රැඳී සිටින්න.', 'දින 30කට අලුත් කිරීමට 1 එවන්න.'],
+  singlish: ['Training options', 'Dawasaka gaasthuwa', 'Gym ekata awith staff ekata gewanna. Register wenna hari admission gewanna hari ona naha.', 'Admission ekata mul dawas 30 athulath. Ita passe dawas 30kata sarayak renew karanna.', 'Admission payment eka check karanawa. Confirm wenakan inna.', 'Dawas 30kata renew karanna 1 kiyala reply karanna.'],
 }
 
-export function planReply({ rows, status }, language, details) {
+export function planReply({ rows, status }, language, dayOnly) {
   const w = wordsFor(language)
-  if (!rows.length) return w.help
-  const approved = status === 'APPROVED'
-  const [title, intro, pending, unpaid, average] = planCopy[language] || planCopy.en
-  const amount = value => 'LKR ' + value.toLocaleString('en-US')
-  const list = rows.map(row => {
-    const prefix = approved ? (plans.indexOf(row.id) + 1) + '. ' : '• '
-    const line = prefix + planName(row, language) + ' · ' + amount(row.amountMinor / 100)
-    return details && row.months > 1
-      ? line + '\n   ' + average + ' ≈ ' + amount(Math.round(row.amountMinor / 100 / row.months))
-      : line
-  })
-  const footer = approved ? w.choose : intro + '\n' + (status === 'PAYMENT_REQUIRED' ? unpaid : pending)
-  return ['📋 *' + (approved ? w.menu : title) + '*', list.join(details ? '\n\n' : '\n'), footer].join('\n\n')
+  const [title, daily, walkIn, admission, pending, renew] = planCopy[language] || planCopy.en
+  const month = rows.find(row => row.id === 'monthly')
+  const pass = rows.find(row => row.id === 'day-pass')
+  const price = row => 'LKR ' + (row.amountMinor / 100).toLocaleString('en-US')
+  const sections = []
+  if (month && !dayOnly) {
+    const note = status === 'APPROVED' ? renew : status === 'PAYMENT_REQUIRED' ? admission : pending
+    sections.push('*' + planName(month, language) + ' · ' + price(month) + '*\n' + note)
+  }
+  if (pass) sections.push('*' + daily + ' · ' + price(pass) + '*\n' + walkIn)
+  return sections.length ? ['🏋️ *' + title + '*', ...sections].join('\n\n') : w.help
 }
 export async function incoming(job) {
   const { userId, key, payload } = job
   const p = await db.agentMembership.findUnique({
     where: account(userId),
-    include: { user: { select: { id: true, name: true, phone: true } } },
+    include: { user: { select: { id: true, name: true, phone: true, role: true } } },
   })
   if (
-    !p ||
+    !p || p.user.role !== 'MEMBER' ||
     p.stoppedAt ||
     (baileys && p.optedAt && p.optedAt > job.created && !/^start$/i.test(payload.text || ''))
   )
@@ -130,8 +128,8 @@ export async function incoming(job) {
   }
   const text = payload.text || ''
   if (!text) return enqueue(db, 1, 'human', key, userId, { reason: 'Unsupported message' })
-  if (/^[1-4]$/.test(text) && (await admissionStatus(userId)).status === 'APPROVED') {
-    return serializable((tx) => selectPlan(tx, userId, plans[Number(text) - 1]))
+  if (text === '1' && (await admissionStatus(userId)).status === 'APPROVED') {
+    return serializable((tx) => selectPlan(tx, userId, 'monthly'))
   }
   const history = await db.agentJob.findMany({
     where: {
@@ -155,7 +153,8 @@ export async function incoming(job) {
     local.language = history[0].payload.language
   const followUp = history[0]?.payload.intent === 'plans' &&
     /^(?:more |show |more plan )?(?:details?|info|tell me more|compare|விவரங்கள்|விபரம்|විස්තර|wisthara)[.!? ]*$/iu.test(text)
-  const catalogue = followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly fees?)\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
+  const dayOnly = /\b(?:day[ -]?pass(?:es)?|(?:daily|day) (?:plans?|rates?|prices?|fees?|payments?|membership|charges?)|per day|one day|single day|walk[ -]?in|dawasakata|dawasak)\b|ஒரு நாள்|தினசரி|දවසකට|දිනක/i.test(text)
+  const catalogue = dayOnly || /^[1-4]$/.test(text) || followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly fees?)\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
   if (catalogue) {
     local.intent = 'plans'
     local.escalate = false
@@ -183,7 +182,7 @@ export async function incoming(job) {
       type: 'reply',
       intent,
       language: answer.language,
-      details: followUp || /details|compare|average/i.test(text),
+      dayOnly,
       body: personalIntents.includes(intent) || ['plans', 'admission'].includes(intent) ? '' : reply(answer),
     })
   })
@@ -294,7 +293,7 @@ export async function dispatch(job, client = db) {
   const catalogue = type === 'reply' && intent === 'plans'
   const menu = catalogue || (type === 'approval' && !dialog && !baileys)
     ? await menuFor(job.userId, client, language) : {}
-  if (catalogue) body = planReply(menu, language, job.payload.details)
+  if (catalogue) body = planReply(menu, language, job.payload.dayOnly)
   // Number-only selections and asynchronous notifications inherit recent, consented chat language.
   if (baileys && !language && job.userId && (notice || !['welcome', 'test', 'reply'].includes(type))) {
     const recent = await client.agentJob.findFirst({
@@ -322,7 +321,7 @@ export async function dispatch(job, client = db) {
       (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
       language, type === 'renewal' ? { ...job.payload, selected: member.selected } : job.payload,
     ),
-    choices || (menu.choices?.length ? menu.choices : null),
+    job.payload.dayOnly ? null : choices || (menu.choices?.length ? menu.choices : null),
     job.payload.template,
   )
   return payload ? send(payload, job.key) : null

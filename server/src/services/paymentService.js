@@ -23,7 +23,7 @@ export async function createCheckout(user, body) {
   if (!gatewayReady()) throw httpError(503, 'Online payments are not available yet. Please contact the gym.')
   const input = checkoutInput(body)
   const plan = await db.plan.findUnique({ where: { id: input.planId } })
-  if (!plan?.active) throw httpError(400, 'This payment option is unavailable.')
+  if (!plan?.active || !['monthly', 'admission'].includes(plan.id)) throw httpError(400, 'This payment option is unavailable.')
   const values = {
     ...input, userId: user.id, description: plan.title, amountMinor: plan.amountMinor,
     currency: plan.currency, sandbox: env.payhere.sandbox,
@@ -111,4 +111,3 @@ export async function listPayments(userId, requestedPage = '1') {
   ])
   return { payments, page, total, totalPages: Math.ceil(total / 20) }
 }
-

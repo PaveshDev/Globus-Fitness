@@ -50,7 +50,7 @@ test('admission must be paid and explicitly confirmed by an admin before members
       const options = await request('/payments/options', member)
       assert.equal(options.data.admission.status, 'PAYMENT_REQUIRED')
       assert.deepEqual(options.data.plans.map((plan) => plan.id), ['admission'])
-      for (const plan of ['monthly', 'quarterly', 'half-year', 'annual']) {
+      for (const plan of ['monthly']) {
         assert.equal((await checkout(plan, member, { admissionApproved: true, admissionStatus: 'APPROVED' })).status, 403)
       }
       assert.equal(await db.payment.count({ where: { userId: member.id } }), 0)
@@ -68,7 +68,7 @@ test('admission must be paid and explicitly confirmed by an admin before members
       const cancelled = await checkout('admission')
       assert.equal(cancelled.status, 201)
       await notify(cancelled.data.paymentId, '-1')
-      assert.equal((await checkout('annual')).status, 403)
+      assert.equal((await checkout('monthly')).status, 403)
       assert.equal((await request(`/admin/admissions/${cancelled.data.paymentId}/confirm-notification`, admin, { notified: true })).status, 409)
     })
     await t.test('verified admission waits for admin WhatsApp confirmation and prevents a second admission charge', async () => {
@@ -97,8 +97,9 @@ test('admission must be paid and explicitly confirmed by an admin before members
       assert.equal(audit.notifiedById, admin.id)
       const options = await request('/payments/options', member)
       assert.equal(options.data.admission.status, 'APPROVED')
-      assert.deepEqual(new Set(options.data.plans.map((plan) => plan.id)), new Set(['monthly', 'quarterly', 'half-year', 'annual']))
-      assert.equal((await checkout('annual', other)).status, 403)
+      assert.deepEqual(new Set(options.data.plans.map((plan) => plan.id)), new Set(['monthly']))
+      for (const id of ['day-pass', 'quarterly', 'half-year', 'annual']) assert.equal((await checkout(id)).status, 400)
+      assert.equal((await checkout('monthly', other)).status, 403)
       const result = await checkout('monthly')
       assert.equal(result.status, 201)
       monthlyId = result.data.paymentId
@@ -113,7 +114,7 @@ test('admission must be paid and explicitly confirmed by an admin before members
       env.payhere.sandbox = true
       assert.equal((await notify(admissionId, '-3')).status, 200)
       assert.equal((await request('/payments/options', member)).data.admission.status, 'PAYMENT_REQUIRED')
-      assert.equal((await checkout('annual')).status, 403)
+      assert.equal((await checkout('monthly')).status, 403)
       const pending = await db.payment.findUnique({ where: { id: monthlyId } })
       assert.equal((await checkout('monthly', member, { idempotencyKey: pending.idempotencyKey })).status, 403)
       assert.equal((await request(`/admin/admissions/${admissionId}/confirm-notification`, admin, { notified: true })).status, 409)

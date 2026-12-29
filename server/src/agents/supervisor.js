@@ -4,7 +4,7 @@ import { admissionStatus, enforceAdmission } from '../services/admissionService.
 import { httpError } from '../utils/index.js'
 
 export const day = 86400000
-export const plans = ['monthly', 'quarterly', 'half-year', 'annual']
+export const plans = ['monthly']
 export const agents = [
   'Supervisor',
   'WhatsApp concierge',

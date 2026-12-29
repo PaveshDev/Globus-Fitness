@@ -21,7 +21,7 @@ router.get('/options', requireAuth, memberOnly, async (req, res) => {
   const admission = await admissionStatus(req.user.id)
   const isAwaiting = admission.status === 'AWAITING_ADMIN' || admission.status === 'AWAITING_VERIFICATION'
   const plans = await db.plan.findMany({
-    where: { active: true, ...(admission.status === 'APPROVED' ? { id: { not: 'admission' } } : { id: 'admission' }) },
+    where: { active: true, id: admission.status === 'APPROVED' ? 'monthly' : 'admission' },
     orderBy: [{ months: 'asc' }, { id: 'asc' }]
   })
   res.set('Cache-Control', 'no-store').json({

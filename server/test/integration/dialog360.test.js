@@ -75,7 +75,12 @@ test(
         ],
       }
       assert.equal((await webhook(incoming)).status, 200)
+      await drain()
+      assert.equal(sent.length, 0)
       const user = await register(phone, true)
+      // Only a post-registration inbound opens the sandbox conversation window.
+      await webhook({ messages: [{ from: phone, id: randomUUID(),
+        timestamp: Math.floor(Date.now() / 1000), type: 'audio' }] })
       const admin = await register('9474' + phone.slice(4), false)
       await db.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
       await drain()
