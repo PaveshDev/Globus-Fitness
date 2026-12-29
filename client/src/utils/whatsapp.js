@@ -5,5 +5,4 @@ export function createWhatsAppUrl(number, message = 'Hi Globus Fitness, I would 
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
 }
 
-export const whatsAppUrl = createWhatsAppUrl(import.meta.env.VITE_ADMIN_WHATSAPP_NUMBER)
-
+export const whatsAppUrl = createWhatsAppUrl('94764904303')

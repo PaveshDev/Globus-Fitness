@@ -23,6 +23,7 @@ const jersey = imageManifest['Gym Jersey.jpeg']
 
 export const gymImages = { logo, jersey, interiorTwo: photoUrl(interiorTwo, 1280) }
 const videoDelivery = 'https://res.cloudinary.com/qluvn7mv/video/upload'
+export const introVideo = videoDelivery + '/ac_none,vc_h264,q_auto/v1798527174/globus-fitness/intro-09e1a42c.mp4'
 const workoutAsset = 'v1798343328/workout_video'
 export const workoutVideo = {
   mp4: `${videoDelivery}/ac_none,vc_h264,q_auto,w_720/${workoutAsset}.mp4`,

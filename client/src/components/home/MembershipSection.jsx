@@ -1,3 +1,4 @@
+import { whatsAppUrl } from '../../utils/whatsapp.js'
 import { Link } from 'react-router'
 import { dayPassFee, formatPrice, monthlyFee } from '../../data/gym.js'
 import Icon from '../common/Icon.jsx'
@@ -29,7 +30,7 @@ export default function MembershipSection() {
           </article>
         </div>
         <p className="membership-note">
-          Have a question about admission, dates, or payment options? <a href="#contact">Get in touch with our gym staff directly.</a>
+          Have a question about admission, dates, or payment options? <a href={whatsAppUrl} target="_blank" rel="noopener noreferrer">Get in touch with our gym staff directly.</a>
         </p>
       </div>
     </section>
