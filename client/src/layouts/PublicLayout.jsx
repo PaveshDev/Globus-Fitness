@@ -10,7 +10,10 @@ export default function PublicLayout() {
   useEffect(() => {
     const titles = { '/admin': 'Admin dashboard | Globus Fitness', '/': 'Globus Fitness | Stronger every day', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness' }
     document.title = titles[pathname] || (pathname.startsWith('/member') || pathname === '/admin' ? 'My account | Globus Fitness' : 'Page not found | Globus Fitness')
-    if (!window.location.hash) window.scrollTo({ top: 0, behavior: 'instant' })
+    // The intro can delay mounting the target beyond native fragment navigation.
+    const target = document.getElementById(window.location.hash.slice(1))
+    if (target) target.scrollIntoView({ behavior: 'instant' })
+    else window.scrollTo({ top: 0, behavior: 'instant' })
     if (previousPath.current !== pathname) {
       document.getElementById('main-content')?.focus({ preventScroll: true })
       previousPath.current = pathname
@@ -46,4 +49,3 @@ export default function PublicLayout() {
     </>
   )
 }
-
