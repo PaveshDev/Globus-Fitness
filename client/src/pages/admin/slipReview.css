@@ -1,0 +1,36 @@
+.slip-review, .review-card, .payment-decision { color: var(--club-text); overflow-wrap: anywhere; }
+.slip-review { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); }
+.review-label, .review-card header strong, .review-card a { color: var(--club-gold); font-weight: 700; }
+.review-card, .payment-decision {
+  background: var(--club-panel);
+  border: 1px solid #ffffff29;
+  border-radius: 8px;
+  padding: clamp(16px,3vw,32px);
+}
+.review-card header, .review-grid dl div, .review-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.review-card header, .review-grid dl div { justify-content: space-between; border-bottom: 1px solid #ffffff20; padding-bottom: 14px; }
+.review-card h3, .review-card header strong { font-size: 19px; font-weight: 800; }
+.review-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px; margin-top: 20px; }
+.review-grid section { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; align-content: start; }
+.review-grid img, .review-grid iframe { width: 100%; max-height: 68vh; object-fit: contain; background: #080909; }
+.review-grid iframe { height: 600px; }
+.review-grid a { text-decoration: underline; text-underline-offset: 4px; }
+.review-grid dl div { padding: 8px 0; font-size: 14px; }
+.review-grid dt { color: var(--club-muted); text-transform: capitalize; }
+.review-grid dd { text-align: right; }
+.review-grid #reference-help { color: var(--club-muted); font-size: 14px; line-height: 1.6; }
+.review-warning { border-left: 3px solid var(--club-gold); background: #ffc54b12; padding: 10px 14px; color: var(--club-gold); }
+.payment-decision { margin: auto; width: min(460px,92vw); text-align: left; white-space: normal; }
+.payment-decision::backdrop { background: #000b; backdrop-filter: blur(4px); }
+.payment-decision h2 { font: 400 32px/1.2 Anton,sans-serif; text-transform: uppercase; margin: 10px 0 18px; }
+.payment-decision strong { display: block; font-size: 18px; }
+.payment-decision p:not(.review-label) { margin: 12px 0; color: var(--club-muted); line-height: 1.6; }
+.payment-decision .review-actions { margin-top: 24px; }
+@media (prefers-reduced-motion:no-preference) { .payment-decision[open] { animation: club-enter var(--enter) both; } }
+@media (max-width:760px) {
+  .review-grid { grid-template-columns: minmax(0,1fr); }
+  .payment-decision .review-actions > * { width: 100%; }
+}
+
+.slip-review .field-group { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.slip-review select, .slip-review input { width: 100%; min-width: 0; text-overflow: ellipsis; }

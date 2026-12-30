@@ -6,6 +6,7 @@ import { serializable } from '../services/admissionService.js'
 import { account, audit, dateText, day, enqueue, notify, period, guard, scope } from './supervisor.js'
 import { cfg, sandbox, baileys } from './config.js'
 import { dispatch, incoming } from './concierge.js'
+import { onboard, inviteMember } from './groupOnboarding.js'
 import { extract } from './receipts.js'
 
 export const localDay = (date) => Math.floor((+date + 19800000) / day)
@@ -14,11 +15,9 @@ export function dueForRenewal(expiry, now) {
 }
 export async function sweep(agent, now = new Date()) {
   const before = (n) => new Date(+now - n * day)
-  // Never remove a paid account or an unreviewed transfer. Failed admission attempts
-  // are eligible only after any attached evidence has been reviewed.
+  // Preserve every submitted receipt, even after rejection or a failed extraction.
   const unpaidAttempt = {
-    sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] },
-    OR: [{ receipt: null }, { receipt: { reviewedAt: { not: null } } }],
+    sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] }, receipt: null,
   }
   const where =
     agent === 2
@@ -52,13 +51,13 @@ export async function sweep(agent, now = new Date()) {
         const attempts = await tx.payment.findMany({ where: { userId, ...unpaidAttempt }, select: { id: true } })
         const ids = attempts.map(row => row.id)
         if (ids.length) {
-          await tx.receipt.deleteMany({ where: { paymentId: { in: ids }, reviewedAt: { not: null } } })
           await tx.payment.deleteMany({ where: { userId, id: { in: ids }, ...unpaidAttempt } })
         }
         // Session and AgentMembership cascade on User deletion. Never queue the deleted phone.
         await tx.agentJob.deleteMany({ where: { userId } })
         await tx.agentEvent.deleteMany({ where: { subject: { in: [userId, ...ids, ...jobs.map(job => job.key)] } } })
-        await tx.user.delete({ where: { id: userId } })
+        // Fail the entire cleanup transaction if the account is no longer a member.
+        await tx.user.delete({ where: { id: userId, role: 'MEMBER' } })
         await audit(tx, 2, 'registration.expired')
       } else if (agent === 6) {
         if (
@@ -124,7 +123,7 @@ export async function schedule(now = new Date()) {
   await db.agentJob.updateMany({
     where: {
       sandbox,
-      kind: { in: ['incoming', 'send'] },
+      kind: { in: ['incoming', 'group', 'send'] },
       state: { in: ['pending', 'failed', 'uncertain'] },
       created: { lt: old },
     },
@@ -134,7 +133,7 @@ export async function schedule(now = new Date()) {
   await db.agentJob.updateMany({
     where: {
       sandbox,
-      kind: { in: ['incoming', 'send', 'human'] },
+      kind: { in: ['incoming', 'group', 'send', 'human'] },
       created: { lt: old },
       state: { notIn: ['running', 'pending'] },
       userId: { not: null },
@@ -155,8 +154,10 @@ async function run(job) {
       break
     case 'extract':
       return extract(job.payload.id)
+    case 'group':
+      return onboard(job)
     case 'send':
-      return dispatch(job)
+      return job.payload.type === 'group-invite' ? inviteMember(job) : dispatch(job)
     case 'status': {
       const { remote, status } = job.payload
       const previous = {
@@ -184,12 +185,13 @@ export async function processOne() {
   const now = new Date()
   const excluded = ['context', 'human', 'setting']
   if (baileys && (!connection.connected() || paused.includes(1))) excluded.push('send')
+  if (!baileys || !connection.connected()) excluded.push('group')
   if (paused.includes(3) || paused.includes(4)) excluded.push('incoming')
   const job = await db.agentJob.findFirst({
     where: {
       sandbox,
       agent: { notIn: paused },
-      OR: [{ kind: { notIn: ['incoming', 'send', 'status'] } }, { key: { startsWith: scope } }],
+      OR: [{ kind: { notIn: ['incoming', 'send', 'status', 'group'] } }, { key: { startsWith: scope } }],
       kind: { notIn: excluded },
       state: { in: ['pending', 'running'] },
       due: { lte: now },
@@ -203,7 +205,7 @@ export async function processOne() {
     await db.agentJob.updateMany({ where, data: { state: 'uncertain' } })
     return true
   }
-  if (baileys && job.kind === 'send') {
+  if (baileys && ['send', 'group'].includes(job.kind)) {
     if (+job.created < +now - cfg.AI_RETENTION_DAYS * day) {
       await db.agentJob.updateMany({ where, data: { state: 'suppressed', delivery: 'expired' } })
       return true
@@ -218,15 +220,31 @@ export async function processOne() {
   try {
     const remote = await run(job)
     const sent = job.kind === 'send'
-    const state = sent && !remote ? 'suppressed' : 'done'
-    await db.agentJob.updateMany({
-      where: lease,
-      data: {
-        state,
-        ...(sent ? { remote, delivery: remote ? 'accepted' : 'stale-or-ineligible' } : {}),
-        ...(job.kind === 'incoming' ? { payload: {} } : {}),
-      },
-    })
+    const group = job.kind === 'group'
+    const state = (sent && !remote) || (group && remote === 'suppressed') ? 'suppressed' : 'done'
+    const scheduleWorkout = baileys && sent && remote && job.payload.type === 'approval'
+    const complete = async tx => {
+      const saved = await tx.agentJob.updateMany({
+        where: lease,
+        data: {
+          state,
+          ...(group ? { delivery: remote } : {}),
+          ...(sent ? { remote, delivery: remote ? 'accepted' : 'stale-or-ineligible' } : {}),
+          ...(job.kind === 'incoming' ? { payload: {} } : {}),
+        },
+      })
+      if (saved.count && scheduleWorkout) {
+        const followUp = await enqueue(tx, 1, 'send', 'workout:' + job.userId, job.userId, {
+          type: 'workout', paymentId: job.key.split(':').at(-1),
+        })
+        await tx.agentJob.updateMany({
+          where: { key: followUp.key, state: 'pending', attempts: 0 },
+          data: { due: new Date(Date.now() + 10000) },
+        })
+      }
+    }
+    if (scheduleWorkout) await db.$transaction(complete)
+    else await complete(db)
     await audit(db, job.agent, sent && remote ? scope + 'accepted' : job.kind + '.' + state)
     if (job.kind === 'incoming') await audit(db, 0, 'incoming.dispatched')
   } catch (error) {
@@ -248,7 +266,7 @@ export async function processOne() {
           ),
         },
       })
-      await audit(db, 1, 'send.' + error.message)
+      await audit(db, job.agent, 'send.' + error.message)
       return true
     }
     const state = job.kind === 'send' ? 'uncertain' : job.attempts >= 3 ? 'failed' : 'pending'

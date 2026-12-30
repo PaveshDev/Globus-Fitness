@@ -22,7 +22,7 @@ export default function AgentPanel({ data, refresh }) {
       setBusy(false)
     }
   }
-  const { agents, queue, jobs } = data
+  const { agents, reviewCount, jobs } = data
   return (
     <section className="agent-panel" aria-busy={busy}>
       <header>
@@ -40,7 +40,7 @@ export default function AgentPanel({ data, refresh }) {
           [data.expiring, 'Registrations near expiry'],
           [data.renewals, 'Upcoming renewals'],
           [data.overdue, 'Overdue plans'],
-          [queue.length, 'Payments for review'],
+          [reviewCount, 'Payments for review'],
         ].map(([n, label]) => (
           <div key={label}>
             <strong>{n}</strong>
@@ -48,64 +48,6 @@ export default function AgentPanel({ data, refresh }) {
           </div>
         ))}
       </div>
-      <h3>Payment verification</h3>
-      <p>Compare each original with the bank statement. Automated readings can be wrong.</p>
-      {!queue.length && <p>No payments awaiting review.</p>}
-      {queue.map((p) => (
-        <form
-          key={p.id}
-          onSubmit={(e) => {
-            e.preventDefault()
-            run(
-              'approve',
-              { id: p.id, reference: e.currentTarget.elements.reference?.value },
-              'Have you independently verified the payer, amount and unique reference in the bank or gateway?',
-            )
-          }}
-        >
-          <h4>
-            {p.user.name} · LKR {p.amountMinor / 100}
-          </h4>
-          <p>{p.description}</p>
-          {p.billingAddress.startsWith('/api/uploads/') && (
-            <a href={p.billingAddress} download>
-              Download original receipt
-            </a>
-          )}
-          {p.receipt && (
-            <>
-              <p className="agent-alert">
-                {p.receipt.warnings.join(' · ') || 'Manual verification required'}
-              </p>
-              {p.receipt.reference && <p>Submitted reference {p.receipt.reference}</p>}
-              {p.receipt.extraction && (
-                <dl>
-                  {Object.entries(p.receipt.extraction).map(([key, value]) => (
-                    <div key={key}>
-                      <dt>{key}</dt>
-                      <dd>{String(value ?? 'Unreadable')}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              <label>
-                Verified bank reference
-                <input name="reference" required minLength={3} maxLength={100} />
-              </label>
-            </>
-          )}
-          <button disabled={busy || p.receipt?.warnings.includes('duplicate file')}>Approve</button>
-          {p.description.includes('Bank Transfer') && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run('reject', { id: p.id }, 'Reject this bank transfer proof?')}
-            >
-              Reject
-            </button>
-          )}
-        </form>
-      ))}
       <h3>Manager follow-up</h3>
       {!jobs.length && <p>No open cases.</p>}
       {jobs.map((j) => (
@@ -147,7 +89,7 @@ export default function AgentPanel({ data, refresh }) {
           <div>
             <strong>{a.name}</strong>
             <p>
-              {a.paused ? 'Paused' : !data.workers ? 'Workers off' : 'Enabled'} · {a.counts.pending || 0}{' '}
+              {a.paused ? 'Paused' : !data.workers ? 'Workers off' : a.id === 7 && !data.groupConfigured ? 'Group invite not configured' : 'Enabled'} · {a.counts.pending || 0}{' '}
               pending · {(a.counts.failed || 0) + (a.counts.uncertain || 0)} failed or uncertain
             </p>
             <small>

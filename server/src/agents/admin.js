@@ -1,3 +1,4 @@
+import { groupConfigured } from './groupOnboarding.js'
 import { connection } from './providers/baileysConnection.js'
 import { normalizePhone } from '../validators/index.js'
 import { Router } from 'express'
@@ -66,10 +67,56 @@ adminAgents.post('/connection/:command', rateLimit(12, 60000), async (req, res) 
   }
 })
 adminAgents.use(rateLimit(100, 60000))
+const pendingReview = {
+  sandbox,
+  OR: [
+    { status: 'PENDING', provider: 'BANK_TRANSFER' },
+    {
+      status: 'PAID',
+      planId: { not: 'admission' },
+      receipt: null,
+      user: {
+        memberships: {
+          some: {
+            sandbox,
+            OR: [{ registeredHere: true }, { expiry: { not: null } }, { selected: { not: null } }],
+          },
+        },
+      },
+    },
+  ],
+}
+
+adminAgents.get('/slips', async (req, res) => {
+  const { id } = req.query
+  if (id !== undefined && !isUuid(id)) throw httpError(400, 'Invalid payment ID.')
+  const page = Number(req.query.page || 1)
+  if (!Number.isInteger(page) || page < 1 || page > 100000) throw httpError(400, 'Invalid page.')
+  const take = 25
+  const where = id ? { ...pendingReview, id } : pendingReview
+  const [total, queue] = await Promise.all([
+    db.payment.count({ where }),
+    db.payment.findMany({
+      where,
+      select: {
+        id: true,
+        description: true,
+        amountMinor: true,
+        billingAddress: true,
+        user: { select: { name: true } },
+        receipt: { select: { mime: true, warnings: true, reference: true, extraction: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take, skip: (page - 1) * take,
+    }),
+  ])
+  res.json({ sandbox, total, totalPages: Math.ceil(total / take), queue })
+})
+
 adminAgents.get('/', async (req, res) => {
   const now = Date.now()
   const since = new Date(now - day)
-  const [controls, latest, counts, usage, errors, queue, jobs, expiring, renewals, overdue] =
+  const [controls, latest, counts, usage, errors, reviewCount, jobs, expiring, renewals, overdue] =
     await Promise.all([
       db.agentControl.findMany(),
       db.agentEvent.groupBy({ by: ['agent'], _max: { created: true } }),
@@ -87,37 +134,7 @@ adminAgents.get('/', async (req, res) => {
       db.agentEvent.count({
         where: { created: { gte: since }, action: { in: ['ai.error', 'ai.quota', 'ai.blocked'] } },
       }),
-      db.payment.findMany({
-        where: {
-          sandbox,
-          OR: [
-            { status: 'PENDING', provider: 'BANK_TRANSFER' },
-            {
-              status: 'PAID',
-              planId: { not: 'admission' },
-              receipt: null,
-              user: {
-                memberships: {
-                  some: {
-                    sandbox,
-                    OR: [{ registeredHere: true }, { expiry: { not: null } }, { selected: { not: null } }],
-                  },
-                },
-              },
-            },
-          ],
-        },
-        select: {
-          id: true,
-          description: true,
-          amountMinor: true,
-          billingAddress: true,
-          user: { select: { name: true } },
-          receipt: { select: { mime: true, warnings: true, reference: true, extraction: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-        take: 50,
-      }),
+      db.payment.count({ where: pendingReview }),
       db.agentJob.findMany({
         where: {
           sandbox,
@@ -245,7 +262,8 @@ adminAgents.get('/', async (req, res) => {
     errors,
     limit: cfg.AI_DAILY_REQUESTS,
     budget: cfg.AI_DAILY_TOKENS,
-    queue,
+    reviewCount,
+    groupConfigured: groupConfigured(),
     delivery,
     expiring,
     renewals,
@@ -333,7 +351,7 @@ adminAgents.post('/:action', async (req, res) => {
     } else if (['retry', 'resolve', 'escalate'].includes(action) && typeof key === 'string') {
       const job = await tx.agentJob.findFirst({ where: { key, sandbox } })
       if (!job) throw httpError(404, 'Missing job.')
-      if (['incoming', 'send', 'status'].includes(job.kind) && !job.key.startsWith(scope))
+      if (['incoming', 'send', 'status', 'group'].includes(job.kind) && !job.key.startsWith(scope))
         throw httpError(409, 'Inactive provider.')
       if (action === 'escalate')
         await enqueue(tx, 1, 'human', key, job.userId, { reason: 'Admin requested follow-up' })

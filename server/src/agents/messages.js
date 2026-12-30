@@ -1,4 +1,3 @@
-import { cleanupEnabled } from './admissionReminders.js'
 import { chatNotice } from './chatNotices.js'
 import { env } from '../config/env.js'
 import { bank, bankText } from './config.js'
@@ -42,9 +41,7 @@ Account number — {accountNumber}
 
 3️⃣ Our system extracts the payment details and forwards them with your receipt to the admin dashboard. Our team verifies the payment before activating your membership.
 
-If you’ve already submitted your receipt, please wait for verification. No additional payment is required.
-
-{cleanupNotice}`,
+If you’ve already submitted your receipt, please wait for verification. No additional payment is required.`,
   approval: `✅ *Payment confirmed!*
 
 Hi {memberName}! 👋 We’ve verified your admission payment.
@@ -74,6 +71,64 @@ Open daily | 6 AM – 10 PM
 — Team Globus Fitness Club
 
 Reply STOP to unsubscribe.`,
+  workout: `🏋️ *YOUR FIRST MONTH WORKOUT PLAN*
+
+Hey {memberName}! 👋 Every champion starts somewhere. Here’s your beginner schedule to build strength, stamina and consistency.
+
+📆 *WEEKLY SCHEDULE*
+
+🔸 *Monday — Full Body A*
+• Exercise bike — 5–10 min
+• Leg press — 2 × 10
+• Machine chest press — 2 × 10
+• Lat pulldown — 2 × 10
+• Dumbbell shoulder press — 2 × 10
+• Plank — 2 × 15 seconds
+
+🔸 *Tuesday — Cardio*
+• Exercise bike — 15 min
+• Brisk walking — 10 min
+• Gentle stretching
+
+🔸 *Wednesday — Rest & Recovery*
+
+🔸 *Thursday — Full Body B*
+• Exercise bike — 5–10 min
+• Bodyweight squats — 2 × 10
+• Seated cable rows — 2 × 10
+• Dumbbell chest press — 2 × 10
+• Dumbbell curls — 2 × 10
+• Triceps pushdown — 2 × 10
+• Glute bridges — 2 × 10
+
+🔸 *Friday — Cardio & Core*
+• Exercise bike — 15–20 min
+• Bird dog — 2 × 8 each side
+• Plank — 2 × 15 seconds
+
+🔸 *Saturday — Active Recovery*
+• Comfortable walking — 20 min
+• Gentle stretching
+
+🔸 *Sunday — Rest Day*
+
+💡 *TRAIN SMART*
+🏋️ Start with light to moderate weights you can control. One set per exercise is fine in week one.
+⏱️ Rest 60–90 seconds between sets.
+💧 Stay hydrated throughout your workout.
+❤️ Keep cardio at a pace where you can still talk.
+🧘 Warm up and cool down for 5–10 minutes.
+📈 Increase weights gradually as your technique improves.
+
+Ask our gym staff to demonstrate unfamiliar exercises. Stop if you experience pain or dizziness and seek medical advice if you have health concerns.
+
+🪖 *Remember, soldier!*
+Consistency builds strength. Take it one workout at a time.
+
+*SHOW UP. GET STRONGER.* 🔥
+— Team Globus Fitness Club
+
+Reply STOP to unsubscribe.`,
   rejected: 'We could not verify your payment. Please contact the gym before resubmitting.',
   ack: '📄 *Payment receipt received*\nHi {memberName}, our team will check your receipt and confirm membership after verification. Thank you for your patience.',
   selection: 'Selected {body}. {bankDetails} Please send the receipt.',
@@ -88,7 +143,6 @@ Reply STOP to unsubscribe.`,
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '')
 export function renderMessage(type, member, body, plan, greeting = greetingDefault, language = 'en', payload = {}) {
   const data = {
-    cleanupNotice: cleanupEnabled() ? 'Unpaid registrations without a receipt are removed after 48 hours.' : '',
     due: member.user?.createdAt && new Date(+member.user.createdAt + 2 * day).toLocaleString('en-GB', {
       timeZone: 'Asia/Colombo', dateStyle: 'medium', timeStyle: 'short',
     }) + ' (UTC+05:30)',

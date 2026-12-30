@@ -68,7 +68,12 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       assert.match(stored.passwordHash, /^scrypt:/)
       assert.notEqual(stored.passwordHash, member.password)
       assert.equal(stored.phone, `9477${suffix}`)
-      assert.equal((await request('/auth/register', { method: 'POST', body: { ...member, phone: `+9477${suffix}` } })).response.status, 409)
+      const duplicatePhone = await request('/auth/register', { method: 'POST', body: { ...member, phone: `+9477${suffix}`, nic: `88888${suffix}` } })
+      assert.equal(duplicatePhone.response.status, 409)
+      assert.deepEqual(duplicatePhone.data.fields, { phone: 'This phone number is already registered.' })
+      const duplicateNic = await request('/auth/register', { method: 'POST', body: { ...member, phone: `076${suffix}` } })
+      assert.equal(duplicateNic.response.status, 409)
+      assert.deepEqual(duplicateNic.data.fields, { nic: 'This NIC is already registered.' })
       assert.equal((await request('/admin/members')).response.status, 403)
     })
     await t.test('original files exist in Cloudinary and legacy routes redirect to verified cloud images', async () => {

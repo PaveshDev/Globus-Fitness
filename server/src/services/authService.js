@@ -22,8 +22,20 @@ export async function register(body, res) {
   const passwordHash = await hashPassword(password)
   const user = await db.$transaction(async tx => {
     const created = await tx.user.create({ data: { ...data, passwordHash }, select: userSelect })
-    await registered(tx, created, body.whatsappConsent === true)
+    await registered(tx, created, body.whatsappConsent === true, null, body.groupConsent === true)
     return created
+  }).catch(async error => {
+    if (error.code !== 'P2002') throw error
+    // Check normalized fields after rollback. The driver may omit the constraint name.
+    const matches = await db.user.findMany({
+      where: { OR: [{ phone: data.phone }, { nic: data.nic }] },
+      select: { phone: true },
+    })
+    const phone = 'This phone number is already registered.'
+    const nic = 'This NIC is already registered.'
+    if (matches.some(row => row.phone === data.phone)) throw httpError(409, phone, { phone })
+    if (matches.length) throw httpError(409, nic, { nic })
+    throw error
   })
   await startSession(user, res)
   return user

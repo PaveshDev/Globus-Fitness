@@ -25,6 +25,7 @@ export default function PaymentHistory() {
   const history = useApi(`/payments?page=${page}`)
   const [form, setForm] = useState({ planId: '', billingName: user.name, billingEmail: '', billingAddress: '', billingCity: '' })
   const [busy, setBusy] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
 
   const order = search.get('order')
@@ -34,6 +35,12 @@ export default function PaymentHistory() {
   const reloadOptions = options.reload
   const admissionState = options.data?.admission.status
   const slipUrl = options.data?.admission?.slipUrl
+
+  useEffect(() => {
+    if (!submitted) return
+    const timer = setTimeout(() => setSubmitted(false), 8000)
+    return () => clearTimeout(timer)
+  }, [submitted])
 
   function refreshPayments() { 
     reloadHistory()
@@ -48,10 +55,12 @@ export default function PaymentHistory() {
   }, [order, returnedStatus, reloadHistory, reloadOptions])
 
   useEffect(() => {
+    // Returning from the native file picker fires focus. Reloading here unmounts the uploader.
+    const isWaiting = admissionState === 'AWAITING_ADMIN' || admissionState === 'AWAITING_VERIFICATION'
+    if (!isWaiting) return
     const onFocus = () => reloadOptions()
     window.addEventListener('focus', onFocus)
-    const isWaiting = admissionState === 'AWAITING_ADMIN' || admissionState === 'AWAITING_VERIFICATION'
-    const timer = isWaiting ? setInterval(() => { if (!document.hidden) reloadOptions() }, 15_000) : null
+    const timer = setInterval(() => { if (!document.hidden) reloadOptions() }, 15_000)
     return () => { window.removeEventListener('focus', onFocus); if (timer) clearInterval(timer) }
   }, [admissionState, reloadOptions])
 
@@ -59,6 +68,7 @@ export default function PaymentHistory() {
 
   async function handleSlipUpload(selectedPlanId, data) {
     setBusy(true)
+    setSubmitted(false)
     setError('')
     try {
       await api('/payments/bank-transfer', {
@@ -70,10 +80,8 @@ export default function PaymentHistory() {
           reference: data.reference,
         },
       })
+      setSubmitted(true)
       refreshPayments()
-    } catch (err) {
-      setError(err.message)
-      throw err
     } finally {
       setBusy(false)
     }
@@ -118,6 +126,7 @@ export default function PaymentHistory() {
         </div>
       )}
 
+      {submitted && <p role="status" className="account-notice">Receipt submitted for admin review. Please don’t pay again while we verify it.</p>}
       <div className="payment-layout">
         <section className="payment-panel" aria-labelledby="make-payment-title">
           <h2 id="make-payment-title">
@@ -178,7 +187,7 @@ export default function PaymentHistory() {
                       <Icon name="check" /> Admission verified
                     </strong>
                     <p style={{ marginTop: '6px', color: '#cbd5e1', fontSize: '13px' }}>
-                      Your admission is paid. Only your chosen plan fee is due.
+                      Admission covers your first 30 days from registration. Renew for Rs. 2,500 every 30 days after that.
                     </p>
                   </div>
 

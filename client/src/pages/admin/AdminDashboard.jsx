@@ -1,3 +1,4 @@
+import SlipReview from './SlipReview.jsx'
 import ConnectionManager from './ConnectionManager.jsx'
 import BankDetails from '../../components/common/BankDetails.jsx'
 import AgentPanel from './AgentPanel.jsx'
@@ -9,9 +10,12 @@ import AdmissionReview from '../../components/common/AdmissionReview.jsx'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
 
-const emptyWalkIn = { name: '', phone: '', nic: '', password: '', cashCollected: false, whatsappConsent: false }
+const emptyWalkIn = { name: '', phone: '', nic: '', password: '', cashCollected: false, whatsappConsent: false, groupConsent: false }
 
 export default function AdminDashboard() {
+  const [reviewId, setReviewId] = useState(null)
+  const [decision, setDecision] = useState('')
+  function openReview(id) { setReviewId(id); setPage(1); setView('slips') }
   const [view, setView] = useState('members')
   const [page, setPage] = useState(1)
   const [actingId, setActingId] = useState(null)
@@ -27,7 +31,7 @@ export default function AdminDashboard() {
   const [copied, setCopied] = useState(false)
 
   const overview = useApi('/admin/overview')
-  const result = useApi(`/admin/${view}?page=${page}`)
+  const result = useApi(`/admin/${view === 'slips' ? 'agents/slips' : view}?page=${page}${view === 'slips' && reviewId ? '&id=' + encodeURIComponent(reviewId) : ''}`)
 
   function refresh() {
     result.reload()
@@ -102,14 +106,14 @@ export default function AdminDashboard() {
         </div>}
       <div className="section-toolbar">
         <div className="record-filters" aria-label="Record type">
-          {['members', 'admissions', 'payments', 'agents'].map((item) => (
+          {['members', 'slips', 'admissions', 'payments', 'agents'].map((item) => (
             <button 
               key={item} 
               className="button button-outline button-small" 
               aria-pressed={view === item} 
-              onClick={() => { setView(item); setPage(1) }}
+              onClick={() => { setDecision(''); setReviewId(null); setView(item); setPage(1) }}
             >
-              {({ members: 'Members', admissions: 'Admissions & Slips', payments: 'Payments', agents:'AI agents' })[item]}
+              {({ members: 'Members', slips: 'Slip review', admissions: 'Admissions', payments: 'Payments', agents:'AI agents' })[item]}
             </button>
           ))}
         </div>
@@ -120,10 +124,22 @@ export default function AdminDashboard() {
         <summary>Receiving account {overview.data?.bank?.bankName && ' · ' + overview.data.bank.bankName}</summary>
         <BankDetails bank={overview.data?.bank} />
       </details>}
+      {view === 'slips' && decision && <p className="account-notice" role="status">{decision}</p>}
       {result.loading ? (
         <p role="status">Loading records…</p>
       ) : result.error ? (
         <p className="form-status error" role="alert">{result.error}</p>
+      ) : view==='slips' ? (
+        <>
+          {reviewId && <button className="button button-outline button-small" onClick={() => setReviewId(null)}>All pending slips</button>}
+          <SlipReview data={result.data} initialId={reviewId} refresh={message => {
+            setDecision(message)
+            setReviewId(null)
+            if (result.data.queue.length === 1 && page > 1) setPage(page - 1)
+            refresh()
+          }} />
+          <Pagination page={page} totalPages={result.data.totalPages} onChange={setPage} />
+        </>
       ) : view==='agents' ? (
         <AgentPanel data={result.data} refresh={refresh}/>
       ) : (
@@ -131,7 +147,7 @@ export default function AdminDashboard() {
           <p className="record-count">{result.data.total} {result.data.total === 1 ? view.slice(0,-1) : view}</p>
 
           {view === 'admissions' ? (
-            <AdmissionReview admissions={result.data.admissions} sandbox={result.data.sandbox} onConfirmed={refresh} />
+            <AdmissionReview onReview={openReview} admissions={result.data.admissions} sandbox={result.data.sandbox} onConfirmed={refresh} />
           ) : view === 'payments' ? (
             <PaymentTable payments={result.data.payments} admin />
           ) : !result.data.members.length ? (
@@ -183,7 +199,7 @@ export default function AdminDashboard() {
                       <td data-label="Registered">{new Date(member.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo' })}</td>
                       <td data-label="Action">
                         {member.slipUrl && member.admissionStatus !== 'APPROVED' ? (
-                          <button className="button button-outline button-small" onClick={()=>{setPage(1);setView('agents')}}>Review receipt</button>
+                          <button className="button button-outline button-small" onClick={()=>{openReview(member.slipUrl.split('/').pop())}}>Review receipt</button>
                         ) : member.role !== 'ADMIN' && member.admissionStatus !== 'APPROVED' ? (
                           <button 
                             className="button button-primary button-small" 
@@ -227,6 +243,7 @@ export default function AdminDashboard() {
             </label>}
           {admitting.admissionStatus !== 'AWAITING_ADMIN' && paymentMethod === 'transfer' && <label className="field-group">Verified bank reference
             <input name="reference" required minLength={3} maxLength={100} />
+            <small>Use the unique transaction ID from the credit in the gym’s bank statement.</small>
           </label>}
           <label><input type="checkbox" required name="confirmed" /> I independently verified that Globus received Rs. 2,500 for this member.</label>
           {admitError && <p role="alert">{admitError}</p>}
@@ -314,6 +331,11 @@ export default function AdminDashboard() {
                     onChange={e => setWalkInForm({ ...walkInForm, whatsappConsent: e.target.checked })} />
                   The member agreed to receive WhatsApp reminders and payment confirmations at the number above.
                 </label>
+                {walkInForm.whatsappConsent && <label className="agent-consent">
+                  <input type="checkbox" checked={walkInForm.groupConsent}
+                    onChange={e => setWalkInForm({ ...walkInForm, groupConsent: e.target.checked })} />
+                  The member agrees to join the WhatsApp group or receive an invite and understands their number may be visible.
+                </label>}
 
                 {walkInError && <p className="form-status error" role="alert">{walkInError}</p>}
 

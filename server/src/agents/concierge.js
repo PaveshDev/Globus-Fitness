@@ -227,6 +227,11 @@ export async function dispatch(job, client = db) {
       member.phase === 'SUSPICIOUS_REVIEW')
   )
     return null
+  if (type === 'workout') {
+    if (!baileys || !member.optedAt || member.stoppedAt || !member.expiry || member.expiry <= new Date()) return null
+    const paid = await admissionStatus(job.userId, client)
+    if (paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId) return null
+  }
   const reminder = reminderTypes.includes(type)
   if (reminder) {
     const now = new Date()

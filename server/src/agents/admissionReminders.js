@@ -19,7 +19,7 @@ export function eligibleAdmission(now) {
       createdAt: { gt: new Date(+now - 2 * day), lte: new Date(+now - day) },
       payments: { every: {
         sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] },
-        OR: [{ receipt: null }, { receipt: { reviewedAt: { not: null } } }],
+        receipt: null,
       } },
     },
   }

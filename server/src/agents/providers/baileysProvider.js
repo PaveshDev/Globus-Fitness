@@ -163,7 +163,7 @@ export async function sendText(manager, { phone, body }, key) {
       cfg.BAILEYS_MAX_MESSAGES_PER_MINUTE
     )
       throw new Blocked('rate-limited')
-    return tx.agentEvent.create({ data: { agent: 1, action, subject: key } })
+    return tx.agentEvent.create({ data: { agent: job.agent, action, subject: key } })
   })
   if (!manager.connected()) {
     await serializable((tx) =>

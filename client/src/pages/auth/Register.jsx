@@ -49,6 +49,7 @@ export default function Register() {
   const [errors, setErrors] = useState({})
   const [submitMessage, setSubmitMessage] = useState('')
   const [whatsappConsent,setConsent]=useState(false)
+  const [groupConsent, setGroupConsent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   function updateField(event) {
@@ -101,12 +102,17 @@ export default function Register() {
     setSubmitting(true)
     setSubmitMessage('')
     try {
-      const details = { whatsappConsent, name: form.name, phone: form.phone, nic: form.nic, password: form.password }
+      const details = { whatsappConsent, groupConsent: whatsappConsent && groupConsent, name: form.name, phone: form.phone, nic: form.nic, password: form.password }
       const result = await api('/auth/register', { method: 'POST', body: details })
       setRegistered(true)
       setUser(result.user)
     } catch (error) {
-      setSubmitMessage(error.message)
+      const duplicate = error.status === 409 && (error.fields?.phone ? 'phone' : error.fields?.nic ? 'nic' : null)
+      if (duplicate) {
+        requestAnimationFrame(() => document.getElementById(duplicate)?.focus())
+      } else {
+        setSubmitMessage(error.message)
+      }
       if (error.fields) setErrors(error.fields)
     } finally { setSubmitting(false) }
   }
@@ -119,7 +125,7 @@ export default function Register() {
         <div className="auth-copy">
           <p className="eyebrow">MEMBER REGISTRATION</p>
           <h1>Join Globus Fitness</h1>
-          <p>Your first 30 days start when you register. Pay the one-time Rs. 2,500 admission fee and submit your receipt within 48 hours. Unpaid accounts without a receipt are removed automatically.</p>
+          <p>Your first 30 days start when you register. Pay the one-time Rs. 2,500 admission fee and submit your receipt within 48 hours.</p>
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -158,6 +164,10 @@ export default function Register() {
           </div>
 
           <label className="agent-consent"><input type="checkbox" checked={whatsappConsent} onChange={e=>setConsent(e.target.checked)} />Send me admission reminders, payment confirmations and membership updates on WhatsApp. Optional. Reply STOP anytime.</label>
+          {whatsappConsent && <label className="agent-consent">
+            <input type="checkbox" checked={groupConsent} onChange={e => setGroupConsent(e.target.checked)} />
+            Add me to the club WhatsApp group after approval, or send me an invite. Other members may see my number.
+          </label>}
           <button type="submit" className="button button-primary auth-submit" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}
             <Icon name="arrow" />

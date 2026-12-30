@@ -1,4 +1,3 @@
-import { cleanupEnabled } from './admissionReminders.js'
 import { wordsFor, bankBlock, planName } from './chatCopy.js'
 
 const deadlines = {
@@ -6,28 +5,24 @@ const deadlines = {
     first: 'Admission payment reminder', final: 'Final admission reminder',
     due: 'Hi {memberName}! Your one-time admission fee of {amount} is still pending.\n\n*Payment deadline*\n{due}',
     send: 'If you’ve paid, send a photo or PDF of your receipt in this WhatsApp chat or upload it to your member dashboard. Please don’t pay twice.',
-    warning: 'Unpaid registrations without a receipt are removed after the deadline.',
     select: 'Reply “plans” and select a renewal plan before sending your receipt, or renew through your dashboard.',
   },
   ta: {
     first: 'சேர்க்கைக் கட்டண நினைவூட்டல்', final: 'சேர்க்கைக் கட்டணத்திற்கான இறுதி நினைவூட்டல்',
     due: 'வணக்கம் {memberName}! ஒருமுறை செலுத்த வேண்டிய சேர்க்கைக் கட்டணம் {amount}. கடைசி நேரம் · {due}',
     send: 'ரசீதைப் புகைப்படமாக அல்லது PDF கோப்பாக இந்த WhatsApp உரையாடலில் அனுப்புங்கள் அல்லது உறுப்பினர் பக்கத்தில் பதிவேற்றுங்கள்.',
-    warning: 'காலக்கெடு முடிந்ததும் கட்டணமும் ரசீதும் இல்லாத பதிவுகள் நீக்கப்படும்.',
     select: 'ரசீதை அனுப்பும் முன் “திட்டங்கள்” எனப் பதிலளித்து ஒரு திட்டத்தைத் தேர்ந்தெடுக்கவும் அல்லது உறுப்பினர் பக்கத்தில் புதுப்பிக்கவும்.',
   },
   si: {
     first: 'ඇතුළත් වීමේ ගාස්තුව ගැන මතක් කිරීමක්', final: 'ඇතුළත් වීමේ ගාස්තුව ගැන අවසන් මතක් කිරීම',
     due: 'ආයුබෝවන් {memberName}! එක් වරක් ගෙවන ඇතුළත් වීමේ ගාස්තුව {amount}. අවසන් වේලාව · {due}',
     send: 'රිසිට්පත ඡායාරූපයක් හෝ PDF ගොනුවක් ලෙස මෙම WhatsApp සංවාදයට එවන්න හෝ සාමාජික පිටුවට උඩුගත කරන්න.',
-    warning: 'කාලය අවසන් වූ පසු ගෙවීමක් හෝ රිසිට්පතක් නැති ලියාපදිංචි කිරීම් ඉවත් කෙරේ.',
     select: 'රිසිට්පත එවීමට පෙර “සැලසුම්” යනුවෙන් එවා සැලසුමක් තෝරන්න හෝ සාමාජික පිටුවෙන් අලුත් කරන්න.',
   },
   singlish: {
     first: 'Admission payment eka mathak karanna', final: 'Admission payment eke anthima mathak kirima',
     due: 'Ayubowan {memberName}! Admission fee eka {amount}. Gewanna ona anthima welaawa · {due}',
     send: 'Receipt eka photo ekak hari PDF ekak hari widihata me WhatsApp chat ekata ewanna, nathnam dashboard ekata upload karanna.',
-    warning: 'Deadline eka pahu unama payment ekak hari receipt ekak hari nathi registrations ain karanawa.',
     select: 'Receipt eka ewanna kalin “plans” kiyala reply karala plan ekak thoranna. Dashboard ekenuth renew karanna puluwan.',
   },
 }
@@ -88,7 +83,7 @@ export function chatNotice(type, language, payload, body) {
   if (type === 'admission24' || type === 'admission46') {
     const final = type === 'admission46'
     return [(final ? '⏳ *' + copy.final : '🔔 *' + copy.first) + '*', copy.due,
-      bankBlock(language), copy.send, '{dashboard}', final && cleanupEnabled() && copy.warning, n.stop]
+      bankBlock(language), copy.send, '{dashboard}', n.stop]
       .filter(Boolean).join('\n\n')
   }
   if (!n[type]) return null

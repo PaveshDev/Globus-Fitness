@@ -44,12 +44,12 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
       body: JSON.stringify(body),
     })
   }
-  async function register(number, whatsappConsent = false) {
+  async function register(number, whatsappConsent = false, password = randomUUID() + 'A7a') {
     const res = await post('/auth/register', {
       phone: number,
       name: 'Synthetic member',
       nic: '99' + number.slice(1),
-      password: randomUUID() + 'A7a',
+      password,
       whatsappConsent,
     })
     assert.equal(res.status, 201)
@@ -59,7 +59,8 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
   }
   try {
     const user = await register(phone, true)
-    const admin = await register('9476' + phone.slice(4))
+    const adminPassword = randomUUID() + 'A7a'
+    const admin = await register('9476' + phone.slice(4), false, adminPassword)
     await db.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
     const member = () => db.agentMembership.findUnique({ where: account(user.id) })
     const action = (name, body, who = admin) => post('/admin/agents/' + name, body, who.cookie)
@@ -126,6 +127,12 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
     await t.test('manual receipt verification, duplicates, protected originals', async () => {
       assert.equal((await member()).phase, 'ADMISSION_PENDING_VERIFICATION')
       assert.equal((await fetch(base + '/uploads/' + id)).status, 401)
+      const slips = cookie => fetch(base + '/admin/agents/slips?id=' + id, { headers: { cookie } })
+      assert.equal((await slips(user.cookie)).status, 403)
+      const pending = await (await slips(admin.cookie)).json()
+      assert.equal(pending.total, 1)
+      assert.equal(pending.queue[0].id, id)
+      assert.ok(pending.queue[0].receipt.mime)
       assert.equal((await fetch(base + '/uploads/' + id, { headers: { cookie: admin.cookie } })).status, 200)
       const createdAt = new Date(Date.now() - day)
       await db.user.update({ where: { id: user.id }, data: { createdAt } })
@@ -184,6 +191,23 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
         1,
       )
     })
+    await t.test('submitted admission proof survives the deadline and later rejection', async () => {
+      const applicant = await register('9474' + phone.slice(4), true)
+      const submitted = await post('/payments/bank-transfer', {
+        planId: 'admission', fileData: file(), reference: randomUUID(),
+      }, applicant.cookie)
+      assert.equal(submitted.status, 201)
+      const paymentId = (await submitted.json()).payment.id
+      cfg.ENABLE_DESTRUCTIVE_CLEANUP = true
+      cfg.CLEANUP_DRY_RUN = false
+      for (const rejected of [false, true]) {
+        if (rejected) assert.equal((await action('reject', { id: paymentId })).status, 200)
+        await sweep(2, new Date(Date.now() + 3 * day))
+        assert.ok(await db.user.findUnique({ where: { id: applicant.id } }))
+        assert.ok(await db.receipt.findUnique({ where: { paymentId } }))
+      }
+      cfg.CLEANUP_DRY_RUN = true
+    })
     await t.test('watchdog dry-run then cleanup only eligible records', async () => {
       const unpaid = await register('9475' + phone.slice(4))
       const future = new Date(+new Date(unpaid.createdAt) + 2 * day)
@@ -202,6 +226,19 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
       assert.ok(await register('9475' + phone.slice(4)))
       assert.equal(await db.user.findUnique({ where: { id: unpaid.id } }), null)
       assert.ok(await member())
+    })
+    await t.test('admin credentials survive expired sessions and long-term unpaid cleanup', async () => {
+      await db.session.updateMany({ where: { userId: admin.id }, data: { expiresAt: new Date(0) } })
+      const expired = await fetch(base + '/auth/me', { headers: { cookie: admin.cookie } })
+      assert.equal(expired.status, 401)
+      cfg.ENABLE_DESTRUCTIVE_CLEANUP = true
+      cfg.CLEANUP_DRY_RUN = false
+      await sweep(2, new Date(Date.now() + 3650 * day))
+      const login = await post('/auth/login', { phone: admin.phone, password: adminPassword })
+      assert.equal(login.status, 200)
+      const { user: signedIn } = await login.json()
+      assert.equal(signedIn.id, admin.id)
+      assert.equal(signedIn.role, 'ADMIN')
     })
   } finally {
     server.close()

@@ -13,6 +13,7 @@ export const agents = [
   'Billing',
   'Renewals',
   'Overdue accounts',
+  'WhatsApp group onboarding',
 ]
 export const account = (userId) => ({ userId_sandbox: { userId, sandbox } })
 export const audit = (tx, agent, action, subject, actor) =>
@@ -23,7 +24,7 @@ export async function guard(tx, ...ids) {
 }
 export const scope = [sandbox, channel, ''].join(':')
 export const jobKey = (kind, id) =>
-  ['incoming', 'send', 'status', 'context'].includes(kind)
+  ['incoming', 'send', 'status', 'context', 'group'].includes(kind)
     ? scope + kind + ':' + id
     : [sandbox, kind, id].join(':')
 export function enqueue(tx, agent, kind, id, userId, payload = {}) {
@@ -40,7 +41,7 @@ export function enqueue(tx, agent, kind, id, userId, payload = {}) {
       userId,
       payload,
       ...(disabled && { state: 'suppressed', delivery: 'disabled' }),
-      ...(kind === 'send' && { created: new Date() }),
+      ...(['send', 'group'].includes(kind) && { created: new Date() }),
     },
     update: {},
   })
@@ -60,12 +61,13 @@ export async function profile(tx, userId) {
         : 'ADMISSION_PENDING_VERIFICATION'
   return tx.agentMembership.create({ data: { userId, sandbox, phase } })
 }
-export async function registered(tx, user, consent, cashCollectedBy = null) {
+export async function registered(tx, user, consent, cashCollectedBy = null, groupConsent = false) {
   const userId = user.id
   await tx.agentMembership.create({
     data: { userId, sandbox, registeredHere: true, optedAt: consent ? new Date() : null },
   })
   await audit(tx, 0, consent ? 'registered.opted-in' : 'registered', userId)
+  if (consent && groupConsent) await audit(tx, 7, scope + 'group.opted-in', userId)
   if (cashCollectedBy) {
     await manualAdmission(tx, user, cashCollectedBy)
   } else if (consent) {
@@ -204,6 +206,10 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
     id,
     dateText(start) + ' – ' + dateText(expiry),
   )
+  if (initial && baileys && cfg.WHATSAPP_ENABLED && p.optedAt && !p.stoppedAt &&
+      await tx.agentEvent.count({ where: { agent: 7, subject: userId, action: scope + 'group.opted-in' } })) {
+    await enqueue(tx, 7, 'group', userId, userId, { paymentId: id })
+  }
   return approval
 }
 export const dateText = (d) => d.toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo' })
@@ -218,7 +224,7 @@ export async function manualAdmission(tx, user, adminId, transferRef = null, met
     throw httpError(409, 'No settled gateway payment found.')
   if (pending) {
     if (pending.provider === 'BANK_TRANSFER')
-      throw httpError(409, 'Review the uploaded receipt in AI agents.')
+      throw httpError(409, 'Open Slip review to verify the uploaded receipt.')
     if (method !== 'gateway') throw httpError(409, 'Review the existing admission payment first.')
     return review(tx, pending.id, adminId, true)
   }

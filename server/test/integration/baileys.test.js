@@ -17,6 +17,7 @@ test(
       unpaid = '9477' + phone.slice(4)
     const id = randomUUID()
     Object.assign(process.env, {
+      WHATSAPP_GROUP_INVITE_URL: 'https://chat.whatsapp.com/SyntheticInviteCode012',
       WHATSAPP_PROVIDER: 'baileys',
       WHATSAPP_ENABLED: 'true',
       WHATSAPP_MODE: 'test',
@@ -49,7 +50,19 @@ test(
         body: JSON.stringify(body),
       })
     const sent = []
+    const adds = []
     const sock = {
+      groupGetInviteInfo: async code => {
+        assert.equal(code, 'SyntheticInviteCode012')
+        return { id: '123@g.us' }
+      },
+      groupMetadata: async () => ({ participants: [] }),
+      groupParticipantsUpdate: async (group, [jid], action) => {
+        assert.equal(group, '123@g.us')
+        assert.equal(action, 'add')
+        adds.push(jid)
+        return [{ status: jid.startsWith(cash) ? '403' : '200' }]
+      },
       sendMessage: async (jid, content) => {
         sent.push({ jid, content })
         return { key: { id: 'out' + sent.length } }
@@ -93,7 +106,7 @@ test(
           phone: number,
           nic: '99' + number.slice(1),
           password: randomUUID() + 'A7a',
-          whatsappConsent,
+          whatsappConsent, groupConsent: true,
         })
         assert.equal(r.status, 201)
         return { ...(await r.json()).user, cookie: r.headers.get('set-cookie').split(';')[0] }
@@ -179,6 +192,14 @@ test(
       await enqueue(db, 1, 'send', 'late', user.id, { type: 'welcome' })
       await drain()
       assert.equal(sent.length, 2)
+      const workouts = await db.agentJob.findMany({ where: { userId: user.id, key: { contains: ':send:workout:' } } })
+      assert.equal(workouts.length, 1)
+      assert.ok(+workouts[0].due - +workouts[0].created >= 9900)
+      await db.agentJob.update({ where: { key: workouts[0].key }, data: { due: new Date() } })
+      await drain()
+      assert.equal(sent.length, 3)
+      assert.match(sent[2].content.text, /FIRST MONTH WORKOUT PLAN/)
+      assert.match(sent[2].content.text, /Friday — Cardio/)
       for (const number of [cash, unpaid]) {
         const registration = await post(
           '/admin/members/walk-in',
@@ -186,7 +207,7 @@ test(
             name: 'New member',
             phone: number,
             nic: '99' + number.slice(1),
-            whatsappConsent: true,
+            whatsappConsent: true, groupConsent: true,
             cashCollected: number === cash,
           },
           admin.cookie,
@@ -194,9 +215,12 @@ test(
         assert.equal(registration.status, 201)
         await drain()
         const only = sent.filter((m) => m.jid === number + '@s.whatsapp.net')
-        assert.equal(only.length, 1)
+        assert.equal(only.length, number === cash ? 2 : 1)
+        if (number === cash) assert.ok(only[1].content.text.includes(process.env.WHATSAPP_GROUP_INVITE_URL))
         assert.match(only[0].content.text, number === cash ? /Payment confirmed/ : /Test bank/)
       }
+      assert.deepEqual(adds, [phone, cash].map(n => n + '@s.whatsapp.net'))
+      assert.equal(await db.agentJob.count({ where: { agent: 7, kind: 'group', state: 'done' } }), 2)
       const ask = async (sender, body) => {
         const before = sent.length
         await inbound(body, 4, sender)

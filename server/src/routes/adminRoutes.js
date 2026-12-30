@@ -66,7 +66,7 @@ router.post('/members/walk-in', async (req, res) => {
   const passwordHash = await hashPassword(password)
   const user = await serializable(async tx => {
     const created=await tx.user.create({data:{name,phone,nic,passwordHash,role:'MEMBER'},select:userSelect})
-    await registered(tx, created, whatsappConsent === true, cashCollected ? req.user.id : null)
+    await registered(tx, created, whatsappConsent === true, cashCollected ? req.user.id : null, req.body.groupConsent === true)
     return created
   })
   res.status(201).json({

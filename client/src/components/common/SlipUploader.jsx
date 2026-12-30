@@ -3,6 +3,7 @@ import Icon from './Icon.jsx'
 
 export default function SlipUploader({ onUpload, busy, title = 'Upload Payment Proof' }) {
   const [file, setFile] = useState(null)
+  const [reading, setReading] = useState(false)
   const [preview, setPreview] = useState(null)
   const [reference, setReference] = useState('')
   const [error, setError] = useState('')
@@ -14,6 +15,10 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
     const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'application/pdf']
     if (!allowed.includes(selected.type)) {
       setError('Please choose an image (PNG, JPG, WEBP) or a PDF document.')
+      return
+    }
+    if (!selected.size) {
+      setError('This file is empty. Please choose another receipt.')
       return
     }
     if (selected.size > 10 * 1024 * 1024) {
@@ -46,15 +51,19 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
 
   async function handleSubmit(e) {
     e.preventDefault()
+    if (busy || reading) return
     if (!file) {
       setError('Please attach your payment receipt or slip before submitting.')
       return
     }
+    setError('')
+    setReading(true)
     const reader = new FileReader()
+    reader.onloadend = () => setReading(false)
     reader.onload = async () => {
       try {
         await onUpload({
-          fileData: reader.result,
+          fileData: reader.result.replace(/^data:image\/jpg;/i, 'data:image/jpeg;'),
           fileName: file.name,
           reference: reference.trim() || 'Online Bank Transfer / Slip Upload',
         })
@@ -83,7 +92,7 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
           <input 
             type="file" 
             accept="image/png,image/jpeg,image/webp,application/pdf" 
-            onChange={(e) => handleFile(e.target.files?.[0])}
+            onChange={(e) => { handleFile(e.target.files?.[0]); e.target.value = '' }}
             disabled={busy}
             className="sr-only"
           />
@@ -110,7 +119,7 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
               </div>
             </div>
           )}
-          <button type="button" className="button-remove-slip" onClick={clearFile} disabled={busy} title="Remove file">
+          <button type="button" className="button-remove-slip" onClick={clearFile} disabled={busy || reading} title="Remove file">
             <Icon name="close" />
             <span>Remove</span>
           </button>
@@ -135,7 +144,7 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
       <button 
         type="button" 
         className="button button-primary button-submit-slip" 
-        disabled={busy || !file}
+        disabled={busy || reading || !file}
         onClick={handleSubmit}
       >
         {busy ? 'Uploading & Submitting…' : 'Submit Payment Proof for Verification'}

@@ -1,8 +1,9 @@
+import { PaymentDecision } from '../../pages/admin/SlipReview.jsx'
 import { useState } from 'react'
 import { api } from '../../services/api.js'
 import { formatPrice } from '../../data/gym.js'
 
-function AdmissionRow({ payment, onConfirmed }) {
+function AdmissionRow({ payment, onReview, onConfirmed }) {
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -12,7 +13,6 @@ function AdmissionRow({ payment, onConfirmed }) {
   const hasSlip = payment.billingAddress?.startsWith('http') || payment.billingAddress?.startsWith('/api/uploads')
 
   async function directVerify() {
-    if(!window.confirm('Have you independently verified receipt of funds?'))return
     setBusy(true)
     setError('')
     try {
@@ -74,19 +74,12 @@ function AdmissionRow({ payment, onConfirmed }) {
       </td>
       <td data-label="Action" className="admission-actions">
         {approval ? (
-          <p className="payment-note">Membership active. Member can select plans.</p>
-        ) : payment.billingAddress?.startsWith('/api/uploads/') ? (
-          <p className="payment-note">Review the original and verify the reference in AI agents.</p>
+          <p className="payment-note">Admission verified.</p>
+        ) : payment.provider === 'BANK_TRANSFER' || payment.billingAddress?.startsWith('/api/uploads/') ? (
+          <button className="button button-outline button-small" onClick={() => onReview(payment.id)}>Review receipt</button>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button 
-              className="button button-primary button-small" 
-              disabled={busy} 
-              onClick={directVerify}
-              style={{ width: '100%' }}
-            >
-              {busy ? 'Verifying…' : '✓ Verify Slip & Unlock Member'}
-            </button>
+            <PaymentDecision payment={payment} busy={busy} onConfirm={directVerify} />
 
 
             {error && <p className="form-status error" role="alert">{error}</p>}
@@ -97,7 +90,7 @@ function AdmissionRow({ payment, onConfirmed }) {
   )
 }
 
-export default function AdmissionReview({ admissions, onConfirmed }) {
+export default function AdmissionReview({ admissions, onReview, onConfirmed }) {
   return (
     <>
       <p className="account-notice">
@@ -121,7 +114,7 @@ export default function AdmissionReview({ admissions, onConfirmed }) {
             </thead>
             <tbody>
               {admissions.map((payment) => (
-                <AdmissionRow key={payment.id} payment={payment} onConfirmed={onConfirmed} />
+                <AdmissionRow onReview={onReview} key={payment.id} payment={payment} onConfirmed={onConfirmed} />
               ))}
             </tbody>
           </table>
