@@ -257,7 +257,7 @@ test(
       assert.match(await ask(phone, 'Show my payment history'), /Admission fee · LKR 2,500/)
       assert.match(await ask(phone, 'How much?'), /LKR 2,500/)
       assert.match(await ask(unpaid, 'Where are you and are you open now?'), /Akkaraipattu[\s\S]*(Open|Closed) now[\s\S]*Closed on Sundays/)
-      assert.match(await ask(phone, 'ஞாயிறு திறக்குமா?'), /4 PM – 10 PM[\s\S]*ஞாயிற்றுக்கிழமை/)
+      assert.match(await ask(phone, 'ஞாயிறு திறக்குமா?'), /ஞாயிறு[\s\S]*விடுமுறை[\s\S]*திங்கள்[\s\S]*4 PM – 10 PM/)
       assert.match(await ask(phone, 'நாளை?'), /திறந்திருக்கும் நேரம்/)
       assert.match(await ask(phone, 'Can I contact the manager?'), /\+94 75 472 0246/)
       // Start the next simulated conversation outside this fixture's one-minute send window.
@@ -401,7 +401,7 @@ test(
       await assert.rejects(downloadVoice(notes[0].payload.voice, phone, async () => [randomBytes(100)]))
       await drain()
       assert.equal(sent.length, beforeNotes + 1)
-      assert.match(sent.at(-1).content.text, /ஞாயிற்றுக்கிழமை/)
+      assert.match(sent.at(-1).content.text, /ஞாயிறு.*விடுமுறை[\s\S]*திங்கள்/)
       assert.equal(speechCalls.mock.callCount(), 1)
       assert.deepEqual((await db.agentJob.findFirst({ where: voiceJobs })).payload, {})
       assert.match(await ask(phone, 'நாளை? '), /திறந்திருக்கும் நேரம்/)

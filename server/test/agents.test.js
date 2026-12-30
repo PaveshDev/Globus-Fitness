@@ -126,6 +126,23 @@ for (const [text, language, intent] of [
     assert.match(reply(result), intent === 'hours' ? /5 AM – 10 AM/ : /2,500/)
   })
 }
+test('Colombo dates resolve spoken follow-ups across Sunday, midnight and New Year', async () => {
+  const { visitDate, hoursReply } = await import('../src/agents/clubHours.js')
+  const saturday = new Date('2026-12-26T18:29:59Z')
+  const sunday = new Date('2026-12-26T18:30:00Z')
+  for (const question of ['nalaiki gym open panratha', 'நாளைக்கு ஜிம் ஓப்பனா?', 'What time does the gym open on Sunday?', 'நீம் Sunday open பன்றுதா.', 'ஜிம் சண்டே open பண்றதா']) {
+    assert.equal(fallback(question).intent, 'hours')
+    assert.equal(visitDate(question, saturday), '2026-12-27')
+  }
+  assert.equal(fallback('nalaiki gym open panratha').language, 'ta')
+  assert.equal(fallback('nalaiki?', { intent: 'hours', language: 'ta' }).intent, 'hours')
+  assert.equal(visitDate('today', sunday), '2026-12-27')
+  assert.equal(visitDate('හෙට', sunday), '2026-12-28')
+  assert.equal(visitDate('tomorrow', new Date('2026-12-31T12:00Z')), '2027-01-01')
+  assert.match(hoursReply('en', false, saturday, '2026-12-27'), /Sunday.*Closed[\s\S]*Monday[\s\S]*5 AM/)
+  assert.match(hoursReply('ta', false, sunday, '2026-12-28'), /திறந்திருக்கும்[\s\S]*4 PM/)
+  assert.equal(fallback('அன்னா weight loss பண்ண்ண, budget friendly, டயட் பிளான் சொல்லுங்கள்.').intent, 'fitness')
+})
 test('Colombo session boundaries, midday break and Sunday closure', async () => {
   const { hoursReply } = await import('../src/agents/clubHours.js')
   for (const [time, open] of [['04:59',false],['05:00',true],['10:00',false],['16:00',true],['21:59',true],['22:00',false]]) {

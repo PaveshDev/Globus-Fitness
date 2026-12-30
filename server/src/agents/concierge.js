@@ -12,13 +12,13 @@ import { cfg, sandbox, recipients, channel, baileys, dialog, recipient } from '.
 import { download, outgoing, send } from './whatsapp.js'
 import { submit } from './receipts.js'
 import { ai } from './provider.js'
-import { hoursReply } from './clubHours.js'
+import { hoursReply, visitDate } from './clubHours.js'
 import { listen, voiceCurrent } from './voice.js'
 import { eligible } from './providers/baileysProvider.js'
 import { coachingAllowed, coachingReply, fitnessQuestion } from './fitness.js'
 import { gymAddress, directions } from '../../../client/src/data/clubInfo.js'
 
-const asksHours = /\b(?:time|timings?|open(?:ing)?|clos(?:e|es|ed|ing)|hours?|schedule|weekends?|sundays?|saturdays?|wela+wa|arala|wahala|arinne|wahanne|irida|keeyata|kiyata|neram|thirakkum)\b|වෙලාව|වේලා|විවෘත|ඉරිදා|වහන|අරින|நேர|(?:[ஒஓ]|ஜிம[ொோ])(?:ப்)?பன்|கி?ள[ொோ]ஸ்|க்ளோஸ்|திற|மூட|ஞாயிறு|விடுமுறை/i
+const asksHours = /\b(?:time|timings?|open(?:s|ing|ed)?|clos(?:e|es|ed|ing)|hours?|schedule|weekends?|sundays?|saturdays?|wela+wa|arala|wahala|arinne|wahanne|irida|keeyata|kiyata|neram|thirakkum)\b|වෙලාව|වේලා|විවෘත|ඉරිදා|වහන|අරින|நேர|(?:[ஒஓ]|ஜிம[ொோ])(?:ப்)?பன்|கி?ள[ொோ]ஸ்|க்ளோஸ்|திற|மூட|ஞாயிறு|விடுமுறை/i
 const asksLocation = /\b(?:address|location|directions|maps?|where (?:is|are|can i find) (?:you|the gym|globus)|koheda|enga irukku)\b|ලිපිනය|කොහෙද|முகவரி|எங்கே/i
 const asksNow = /\b(?:now|currently|right this minute|dan|ippa|ippo)\b|දැන්|இப்ப[ோொ]?|இப்போது/i
 const asksBank = /\b(?:bank (?:details|account|info)|where (?:can|do|should) i (?:pay|transfer)|how (?:can|do) i pay)\b|බැංකු|வங்கி/i
@@ -50,6 +50,9 @@ export function fallback(text, previous) {
   if (asksBank.test(text)) return personal('bank')
   if (asksLocation.test(text)) return personal('location')
   if (fitnessQuestion(text, previous)) return personal('fitness')
+  if (visitDate(text) && (previous?.intent === 'hours' || /\bgym\b|ஜிம்|ජිම්/i.test(text)) &&
+      !/fee|price|payment|cost|plan|join|membership|கட்டண|ගාස්තු/i.test(text))
+    return { ...personal('hours'), language: language === 'en' && previous?.intent === 'hours' && !/\b(?:gym|when|what|open)\b/i.test(text) ? previous.language : language }
   if (previous?.intent === 'hours' && /^(?:(?:and|what about|how about) )?(?:now|tomorrow|today|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|morning|evening|heta|ada|dan|හෙට|අද|දැන්|நாளை|இன்று|இப்போது|\d{1,2}(?::\d\d)? ?[ap]m)[?!. ]*$/i.test(text))
     return { ...personal('hours'), language: language === 'en' ? previous.language : language }
   if (previous && /^(?:how much|what amount|how much was it|kiyada|keeyada|எவ்வளவு|කීයද)[?!. ]*$/i.test(text)) {
@@ -71,6 +74,7 @@ export function reply({ language, intent }, menu = '') {
   const w = wordsFor(language)
   if (intent === 'greeting') return '👋 ' + w.greeting
   if (intent === 'thanks') return w.thanks
+  if (intent === 'clarify') return w.clarify
   if (intent === 'hours') return hoursReply(language)
   if (intent === 'adminContact') return '📞 *' + (adminLabels[language] || adminLabels.en) +
     '*\n\n+94 75 472 0246\nWhatsApp · https://wa.me/94754720246'
@@ -212,9 +216,12 @@ export async function incoming(job) {
     answer.intent = 'hours'
     answer.showStatus = true
   }
-  if (restricted || /refund|dispute|fraud|complaint|scam|wrong payment/i.test(text) ||
-      (answer.intent !== 'adminContact' && /manager|human/i.test(text))) answer.escalate = true
-  if (answer.escalate || ['unknown', 'help'].includes(answer.intent)) {
+  const needsStaff = restricted || /refund|dispute|fraud|complaint|scam|wrong payment/i.test(text) ||
+    (answer.intent !== 'adminContact' && /manager|human/i.test(text))
+  if (!needsStaff && ['unknown', 'help'].includes(answer.intent)) {
+    answer.intent = 'clarify'
+    answer.escalate = false
+  } else if (needsStaff || answer.escalate) {
     await enqueue(db, 1, 'human', key, userId, { reason: 'Customer needs help' })
     answer.intent = 'help'
   }
@@ -242,6 +249,7 @@ export async function incoming(job) {
       intent,
       language: answer.language,
       dayOnly: dayOnly || Boolean(answer.dayOnly),
+      visit: visitDate(text, job.created),
       showStatus: asksNow.test(text) || Boolean(answer.showStatus),
       extraHours: intent !== 'help' && intent !== 'hours' && asksHours.test(text.replace(/\btime\b/gi, '')),
       extraLocation: intent !== 'help' && intent !== 'location' && asksLocation.test(text),
@@ -378,8 +386,8 @@ export async function dispatch(job, client = db) {
     body = await memberAnswer(client, member, intent, language)
   }
   if (type === 'reply' && intent !== 'help') {
-    if (intent === 'hours') body = hoursReply(language, job.payload.showStatus)
-    if (job.payload.extraHours) body += '\n\n' + hoursReply(language, job.payload.showStatus)
+    if (intent === 'hours') body = hoursReply(language, job.payload.showStatus, new Date(), job.payload.visit)
+    if (job.payload.extraHours) body += '\n\n' + hoursReply(language, job.payload.showStatus, new Date(), job.payload.visit)
     if (job.payload.extraLocation) body += '\n\n' + reply({ intent: 'location', language })
   }
   const payload = outgoing(

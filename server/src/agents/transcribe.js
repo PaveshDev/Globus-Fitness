@@ -126,8 +126,9 @@ function clearSpeech({ text, segments }) {
   return body
 }
 
+const vocabulary = 'Sri Lankan Tamil, English. Globus Fitness. ஜிம், Sunday, சண்டே, opening time, workout plan, டயட் பிளான், weight loss, budget friendly, lean bulk, membership, payment.'
 const hints = {
-  ta: 'குளோபஸ் ஃபிட்னஸ். ஜிம், ஓப்பன், க்ளோஸ், நேரம், மெம்பர்ஷிப், கட்டணம், டயட், வொர்க்அவுட்.',
+  ta: vocabulary,
   si: 'ග්ලෝබස් ෆිට්නස්. ජිම්, විවෘත, වේලාව, සාමාජිකත්වය, ගාස්තු, ආහාර, ව්‍යායාම.',
 }
 
@@ -143,10 +144,15 @@ export async function transcribe(audio, report = () => {}, retryLanguage) {
     const file = await toFile(wav, 'note.wav', { type: 'audio/wav' })
     const request = (model, language) => client.audio.transcriptions.create({
       model, file, response_format: 'verbose_json', temperature: 0,
-      ...(language && { language, prompt: hints[language] }),
+      prompt: language ? hints[language] : vocabulary,
+      ...(language && { language }),
     }, { signal: AbortSignal.timeout(cfg.AI_TIMEOUT_MS) })
     const result = await request(voiceModel)
     const text = clearSpeech(result)
+    if (text && vocabulary.includes(text) && text.length > 24) {
+      report('unclear')
+      return null
+    }
     const lang = result.language?.toLowerCase()
     const foreign = lang && !['en', 'english', 'ta', 'tamil', 'si', 'sinhala', 'sinhalese'].includes(lang)
     const segment = result.segments?.[0]

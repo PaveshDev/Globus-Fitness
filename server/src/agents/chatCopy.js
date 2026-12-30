@@ -2,6 +2,7 @@ import { bank } from './config.js'
 
 const copy = {
   en: {
+    clarify: 'What would you like help with? You can ask about opening hours, your membership, payments, meals or training.',
     voiceLimit: 'The voice note limit has been reached. Type your question here and I can still help.',
     voiceUnavailable: 'I couldn’t access the audio service. Please type your question here or try again later.',
     voiceRetry: 'I couldn’t process that voice note. Please type your question or try a clear recording of up to 60 seconds later.',
@@ -21,6 +22,7 @@ const copy = {
     lastPaid: 'Last confirmed payment', renewal: 'Your renewal', admission: 'Admission',
   },
   si: {
+    clarify: 'ඔබ අහන්නේ ජිම් වේලාවන්, සාමාජිකත්වය, ගෙවීම්, ආහාර හෝ ව්‍යායාම ගැනද?',
     voiceLimit: 'හඬ පණිවිඩ සීමාවට ළඟා වී ඇත. ඔබේ ප්‍රශ්නය මෙහි ටයිප් කරන්න.',
     voiceUnavailable: 'හඬ සේවාව දැනට ලබාගත නොහැක. කරුණාකර ප්‍රශ්නය ලියන්න හෝ පසුව උත්සාහ කරන්න.',
     voiceRetry: 'හඬ පණිවිඩය හඳුනාගත නොහැකි විය. කරුණාකර ප්‍රශ්නය ලියන්න හෝ පසුව තත්පර 60ක් දක්වා පැහැදිලි හඬ පණිවිඩයක් එවන්න.',
@@ -40,6 +42,7 @@ const copy = {
     lastPaid: 'අවසන් වරට තහවුරු කළ ගෙවීම', renewal: 'සාමාජිකත්වය අලුත් කිරීම', admission: 'ඇතුළත් වීම',
   },
   ta: {
+    clarify: 'எதைப் பற்றி கேட்கிறீர்கள்? ஜிம் நேரம், உறுப்பினர் விவரம், கட்டணம், உணவு அல்லது உடற்பயிற்சி பற்றி கேட்கலாம்.',
     voiceLimit: 'குரல் செய்தி வரம்பை எட்டிவிட்டோம். கேள்வியை இங்கே தட்டச்சு செய்யுங்கள்.',
     voiceUnavailable: 'இப்போது குரல் சேவையை அணுக முடியவில்லை. கேள்வியை இங்கே தட்டச்சு செய்யுங்கள் அல்லது பிறகு முயற்சிக்கவும்.',
     voiceRetry: 'குரல் செய்தியைப் புரிந்துகொள்ள முடியவில்லை. கேள்வியைத் தட்டச்சு செய்யுங்கள் அல்லது பிறகு 60 வினாடிகளுக்குள் தெளிவாகப் பதிவு செய்து அனுப்புங்கள்.',
@@ -59,6 +62,7 @@ const copy = {
     lastPaid: 'கடைசியாக உறுதி செய்யப்பட்ட கட்டணம்', renewal: 'உறுப்பினர் புதுப்பிப்பு', admission: 'சேர்க்கை',
   },
   singlish: {
+    clarify: 'Oya ahanne gym welaawa, membership, payment, kaama ho workout gana da?',
     voiceLimit: 'Voice note limit eka iwara wela. Prashnaya methana type karanna.',
     voiceUnavailable: 'Voice service eka dan wada naha. Prashnaya type karanna nathnam passe try karanna.',
     voiceRetry: 'Voice note eka therune naha. Prashnaya type karanna, nathnam passe seconds 60 athulatha pahadili voice note ekak ewanna.',
@@ -91,7 +95,7 @@ export function bankBlock(language) {
     w.number + ' · ' + bank.accountNumber, bank.branch, bank.accountType].filter(Boolean).join('\n')
 }
 export function languageOf(text) {
-  if (/\b(?:thaangala[nm]?|thangala[nm]?|thaanga|tharunga|kudunga|kodunga|venum|ondu|ondru|onnu|eppo|epp[oau]thu|ethana|enna|irukka|iruku|irukkum|neram|mooduvanga|naalaiku|iniku|evlo|evvalavu|ennoda|mudiyum|thirakkum|enga irukku)\b/i.test(text)) return 'ta'
+  if (/\b(?:na+la[iy]?k+[iu]|pan+n?[ru]\w*|sollu\w*|thaangala[nm]?|thangala[nm]?|thaanga|tharunga|kudunga|kodunga|venum|ondu|ondru|onnu|eppo|epp[oau]thu|ethana|enna|irukka|iruku|irukkum|neram|mooduvanga|naalaiku|iniku|evlo|evvalavu|ennoda|mudiyum|thirakkum|enga irukku)\b/i.test(text)) return 'ta'
   if (/\b(?:ada|heta|dan|wahala|wahanne|arinne|keeyata|kiyata|irida|senasurada|koheda|thiyenne)\b/i.test(text)) return 'singlish'
   if (/[\u0d80-\u0dff]/.test(text)) return 'si'
   if (/[\u0b80-\u0bff]/.test(text)) return 'ta'

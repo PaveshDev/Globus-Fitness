@@ -1,11 +1,11 @@
 import { admissionStatus } from '../services/admissionService.js'
 import { cfg, sandbox } from './config.js'
 
-const nutrition = /\b(?:diets?|nutrition|meals?|food|eat(?:ing)?|breakfast|lunch|dinner|snacks?|protein|carbs?|macros?|calories?|vegetarian|vegan|kama|kaama|saapadu|sapadu|unavu)\b|ආහාර|කෑම|පෝෂණ|ප්‍රෝටීන්|உணவு|சாப்பிட|புரதம்|டயட்/i
+const nutrition = /\b(?:diets?|nutrition|meals?|food|eat(?:ing)?|breakfast|lunch|dinner|snacks?|protein|carbs?|macros?|calories?|vegetarian|vegan|kama|kaama|saapadu|sapadu|unavu)\b|ආහාර|කෑම|පෝෂණ|ප්‍රෝටීන්|உணவு|சாப்பிட|புரதம்|ட(?:ை)?யட்/i
 const training = /\b(?:work[ -]?outs?|exercises?|fitness (?:tips?|advice|goals?|routine)|training (?:tips?|plans?|routine|splits?)|train(?:ing)? at home|strength|hypertrophy|cardio routine|recovery days?|sets? and reps?|reps|push[ -]?ups?|pull[ -]?ups?|squats?|deadlifts?|bench press|planks?|biceps|triceps|abs|leg day|chest day|stretch(?:es|ing)?|warm[ -]?up|supplements?|creatine|steroids?)\b|ව්‍යායාම|පුහුණු සැලැස්ම|உடற்?\s*பயிற்சி|பயிற்சி\s*திட்ட|(?:வ[ொோாெ]?|[ஒஓ])ர்(?:க்)?க்?[- ]*(?:அ)?வு?ட்/i
 const goals = [
   ['lean bulk', /\blean[ -]?(?:bulk(?:ing)?|muscle|gains?)\b|லீன் பல்க்/i],
-  ['fat loss', /\b(?:weight (?:loss|reduce|korai\w*)|los(?:e|ing) (?:\w+ ){0,3}(?:weight|fat|kg)|(?:burn|reduce|cut) (?:\w+ ){0,2}(?:fat|weight)|fat loss|belly fat|slim down|cutting|bara adu\w*|edai kurai\w*)\b|බර අඩු|මේදය|எடை குற|எடையை குற|கொழுப்பு/i],
+  ['fat loss', /\b(?:weight (?:loss|reduce|korai\w*)|los(?:e|ing) (?:\w+ ){0,3}(?:weight|fat|kg)|(?:burn|reduce|cut) (?:\w+ ){0,2}(?:fat|weight)|fat loss|belly fat|slim down|cutting|bara adu\w*|edai kurai\w*)\b|බර අඩු|මේදය|வெயிட்\s*லாஸ்|எடை குற|எடையை குற|கொழுப்பு/i],
   ['muscle gain', /\b(?:bulk(?:ing)?|weight gain|gain (?:\w+ ){0,2}(?:weight|mass|muscle)|build (?:\w+ ){0,2}muscle|muscle (?:gain|growth)|bara wadi\w*)\b|බර වැඩි|මාංශ පේශි|எடை அதிக|தசை/i],
 ]
 const followUp = /^(?:and |what about |can you |make (?:it|that) |instead |more |i am |i'm |i prefer |i have )?(?:cheaper|budget|simpler|harder|easier|more|details|examples?|alternatives?|beginner|intermediate|advanced|at home|no equipment|dumbbells? only|no \w+|without \w+|[1-7] days?|vegetarian|vegan|சைவம்|විස්තර)(?=\s|[.!?,]|$)/i
@@ -49,7 +49,7 @@ const copy = {
 export function fitnessQuestion(text, previous) {
   if (/\b(?:membership (?:fees?|price|cost|plans?)|opening hours|when (?:do you|does the gym) (?:open|close)|day pass (?:fee|price))\b/i.test(text)) return false
   return nutrition.test(text) || training.test(text) || goals.some(([, pattern]) => pattern.test(text)) ||
-    /\b(?:leanbulk|weightloss|weightgain|fatloss|workoutplan|bodybuilding|body recomposition|endurance|mobility|flexibility|progressive overload|dietplan|saapidanum|udarpayirchi)\b/i.test(text) ||
+    /\b(?:leanbulk|weightloss|weightgain|fatloss|workoutplan|bodybuilding|body recomposition|endurance|mobility|flexibility|progressive overload|yoga|hydration|stretching|aerobic|calisthenics|strength training|rest days?|gym routine|muscle recovery|body fat|dietplan|saapidanum|udarpayirchi)\b/i.test(text) ||
     (previous?.intent === 'fitness' && (followUp.test(text) || medical.test(text)))
 }
 
@@ -77,7 +77,7 @@ function preferences(text, previous) {
   const prior = previous?.intent === 'fitness' ? previous.preferences : null
   const newGoal = goals.find(([, pattern]) => pattern.test(text))?.[0]
   const goal = newGoal || prior?.goal
-  const mealPlan = /\b(?:diet|meal|food|eating)[ -]?(?:plans?|charts?|schedules?|menus?)\b|^diet[!.? ]*$|what (?:can|should) i eat (?:in|for) a day|உணவு(?:த்)?\s*திட்ட|டயட் பிளான்|ආහාර සැලැස්ම/i.test(text) ||
+  const mealPlan = /\b(?:diet|meal|food|eating)[ -]?(?:plans?|charts?|schedules?|menus?)\b|^diet[!.? ]*$|what (?:can|should) i eat (?:in|for) a day|உணவு(?:த்)?\s*திட்ட|ட(?:ை)?யட்\s*(?:plan|ப[ி்]?[ளல][ாே]ன்)|ආහාර සැලැස්ම/i.test(text) ||
     Boolean(prior?.mealPlan && !training.test(text) && !newGoal && !/\b(?:tips|why|how much)\b/i.test(text))
   const topic = nutrition.test(text) ? 'nutrition' : training.test(text) ? 'exercise' : prior?.topic
   const workoutPlan = training.test(text) && /plan|routine|split|schedule|ப[ி்]?[ளல][ாே]ன்|திட்ட|සැලැස්ම/i.test(text)
