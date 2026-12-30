@@ -5,7 +5,7 @@ import { normalizePhone } from '../../validators/index.js'
 import { hash, maxBytes, validateFile } from '../receipts.js'
 import { Blocked } from './dialog360Provider.js'
 import { seal, unseal } from './baileysSessionStore.js'
-import { serializable } from '../../services/admissionService.js'
+import { admissionStatus, serializable } from '../../services/admissionService.js'
 import { enqueue, scope, account } from '../supervisor.js'
 import { recoveryAgent, securityMessage } from '../accountRecovery.js'
 import { coachingAllowed } from '../fitness.js'
@@ -163,6 +163,13 @@ export async function sendText(manager, payload, key) {
       user: await tx.user.findUnique({ where: { id: job.userId }, select: { phone: true, role: true } }),
     }
     if (member?.user?.role !== 'MEMBER') throw new Blocked('recipient-changed')
+    if (job.payload.type === 'group-invite') {
+      const paid = await admissionStatus(job.userId, tx)
+      if (job.agent !== 7 || paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId ||
+          !member.expiry || member.expiry <= new Date() || member.phase === 'SUSPICIOUS_REVIEW' ||
+          !await tx.agentEvent.count({ where: { agent: 7, subject: job.userId, action: scope + 'group.opted-in' } }))
+        throw new Blocked('membership-changed')
+    }
     if (job.payload.intent === 'fitness' && !await coachingAllowed(tx, member)) throw new Blocked('membership-changed')
     const message = security ? await securityMessage(tx, job, member) : payload
     if (!message || !eligible(message.phone)) throw new Blocked('recipient-ineligible')

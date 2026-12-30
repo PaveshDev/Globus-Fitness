@@ -244,6 +244,36 @@ test(
       }
       assert.deepEqual(adds, [phone, cash].map(n => n + '@s.whatsapp.net'))
       assert.equal(await db.agentJob.count({ where: { agent: 7, kind: 'group', state: 'done' } }), 2)
+      // The invite resolves, but the official phone cannot list the target group.
+      const { onboard, inviteMember } = await import('../../src/agents/groupOnboarding.js')
+      const groupJob = await db.agentJob.findFirst({ where: { userId: user.id, kind: 'group' } })
+      const baseline = sent.length
+      const originalMetadata = sock.groupMetadata
+      const originalAdd = sock.groupParticipantsUpdate
+      sock.groupMetadata = fallback.groupMetadata
+      sock.groupFetchAllParticipating = async () => ({})
+      assert.equal(await onboard(groupJob), 'invite-queued')
+      assert.equal(await onboard(groupJob), 'invite-queued')
+      assert.equal(adds.length, 2)
+      sock.groupMetadata = originalMetadata
+      sock.groupParticipantsUpdate = denied
+      assert.equal(await onboard(groupJob), 'invite-queued')
+      sock.groupParticipantsUpdate = async () => [{ status: '500' }]
+      assert.equal(await onboard(groupJob), 'invite-queued')
+      sock.groupMetadata = async () => ({ participants: [{ phoneNumber: phone + '@s.whatsapp.net' }] })
+      assert.equal(await onboard(groupJob), 'already-joined')
+      sock.groupMetadata = originalMetadata
+      sock.groupParticipantsUpdate = originalAdd
+      const invite = await db.agentJob.findFirst({ where: { userId: user.id, kind: 'send', agent: 7 } })
+      assert.ok(!JSON.stringify(invite).includes('SyntheticInviteCode'))
+      const change = status => db.payment.update({ where: { id: groupJob.payload.paymentId }, data: { status } })
+      await change('CHARGEDBACK')
+      assert.equal(await inviteMember(invite), null)
+      await change('PAID')
+      await drain()
+      assert.equal(sent.length, baseline + 1)
+      assert.equal(sent.at(-1).jid, phone + '@s.whatsapp.net')
+      assert.ok(sent.at(-1).content.text.includes(process.env.WHATSAPP_GROUP_INVITE_URL))
       const ask = async (sender, body) => {
         const before = sent.length
         await inbound(body, 4, sender)

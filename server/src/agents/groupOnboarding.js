@@ -4,6 +4,9 @@ import { baileys } from './config.js'
 import { account, enqueue, guard, scope } from './supervisor.js'
 import { connection } from './providers/baileysConnection.js'
 import { eligible, pn, sendText } from './providers/baileysProvider.js'
+import { createHash } from 'node:crypto'
+
+const linkFingerprint = code => createHash('sha256').update(code).digest('hex')
 
 function inviteCode() {
   return /^https:\/\/chat\.whatsapp\.com\/([\w-]{16,64})\/?(?:\?[^#]*)?$/
@@ -55,7 +58,8 @@ async function recipient(job) {
     where: account(job.userId), include: { user: { select: { phone: true, role: true } } },
   })
   if (!member?.optedAt || member.stoppedAt || member.optedAt > job.created ||
-      !member.expiry || member.expiry <= new Date() || member.user.role !== 'MEMBER' ||
+      !member.expiry || member.expiry <= new Date() || member.phase === 'SUSPICIOUS_REVIEW' ||
+      member.user.role !== 'MEMBER' ||
       !eligible(member.user.phone)) return
   const paid = await admissionStatus(job.userId)
   if (paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId) return
@@ -75,19 +79,27 @@ export async function onboard(job) {
   const { id } = await sock.groupGetInviteInfo(code)
   if (!id?.endsWith('@g.us')) throw Error('Invalid group')
   // Reconcile a previous attempt if WhatsApp dropped the acknowledgement.
-  const group = await linkedGroup(sock, id)
-  if (!group) throw Error('Linked account cannot access group')
-  if (group.participants.some(p => pn(p.phoneNumber) === phone || pn(p.id) === phone)) return 'already-joined'
-  if (!connection.connected()) throw Error('Disconnected')
+  const group = await linkedGroup(sock, id).catch(() => null)
+  const joined = group => group?.participants?.some(p => pn(p.phoneNumber) === phone || pn(p.id) === phone)
+  if (joined(group)) return 'already-joined'
+  if (group && connection.connected()) {
+    if (await recipient(job) !== phone) return 'suppressed'
+    // A private add may be blocked by group permissions, privacy or a full group.
+    // A lost response can also mean the add succeeded. Check before inviting.
+    try {
+      const [result] = await sock.groupParticipantsUpdate(id, [phone + '@s.whatsapp.net'], 'add')
+      const status = String(result?.status)
+      if (status === '200') return 'added'
+      if (status === '409') return 'already-joined'
+    } catch {
+      if (connection.connected() && joined(await linkedGroup(sock, id).catch(() => null))) return 'already-joined'
+    }
+  }
+  // A valid invite can still work when the linked account cannot read the roster.
+  // Never persist the private link or retry an already queued invitation.
   if (await recipient(job) !== phone) return 'suppressed'
-  const [result] = await sock.groupParticipantsUpdate(id, [phone + '@s.whatsapp.net'], 'add')
-  const status = String(result?.status)
-  if (status === '200') return 'added'
-  if (status === '409') return 'already-joined'
-  if (status !== '403') throw Error('Group add failed')
-  // Use the normal outbound queue for rate limiting and duplicate protection.
   await enqueue(db, 7, 'send', 'group-invite:' + job.userId, job.userId, {
-    type: 'group-invite', paymentId: job.payload.paymentId, groupId: id,
+    type: 'group-invite', paymentId: job.payload.paymentId, groupId: id, linkHash: linkFingerprint(code),
   })
   return 'invite-queued'
 }
@@ -97,9 +109,13 @@ export async function inviteMember(job) {
   if (!phone) return null
   const code = inviteCode()
   if (!code) throw Error('Group invite unavailable')
-  const sock = await connection.ready()
-  const group = await sock.groupGetInviteInfo(code)
-  if (group.id !== job.payload.groupId) throw Error('Group changed')
+  if (job.payload.linkHash) {
+    if (linkFingerprint(code) !== job.payload.linkHash) throw Error('Group link changed')
+  } else {
+    const sock = await connection.ready()
+    const group = await sock.groupGetInviteInfo(code)
+    if (group.id !== job.payload.groupId) throw Error('Group changed')
+  }
   const body = '🏋️ *Globus Fitness Club*\n\nYour admission is confirmed! Join our members’ WhatsApp group for club updates.\n\nhttps://chat.whatsapp.com/' + code
   return sendText(connection, { phone, body }, job.key)
 }
