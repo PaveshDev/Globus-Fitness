@@ -2,7 +2,7 @@ import { admissionStatus } from '../services/admissionService.js'
 import { cfg, sandbox } from './config.js'
 
 const nutrition = /\b(?:diets?|nutrition|meals?|food|eat(?:ing)?|breakfast|lunch|dinner|snacks?|protein|carbs?|macros?|calories?|vegetarian|vegan|kama|kaama|saapadu|sapadu|unavu)\b|ආහාර|කෑම|පෝෂණ|ප්‍රෝටීන්|உணவு|சாப்பிட|புரதம்|டயட்/i
-const training = /\b(?:work[ -]?outs?|exercises?|fitness (?:tips?|advice|goals?|routine)|training (?:tips?|plans?|routine|splits?)|train(?:ing)? at home|strength|hypertrophy|cardio routine|recovery days?|sets? and reps?|reps|push[ -]?ups?|pull[ -]?ups?|squats?|deadlifts?|bench press|planks?|biceps|triceps|abs|leg day|chest day|stretch(?:es|ing)?|warm[ -]?up|supplements?|creatine|steroids?)\b|ව්‍යායාම|පුහුණු සැලැස්ම|உடற்பயிற்சி|பயிற்சி திட்டம்/i
+const training = /\b(?:work[ -]?outs?|exercises?|fitness (?:tips?|advice|goals?|routine)|training (?:tips?|plans?|routine|splits?)|train(?:ing)? at home|strength|hypertrophy|cardio routine|recovery days?|sets? and reps?|reps|push[ -]?ups?|pull[ -]?ups?|squats?|deadlifts?|bench press|planks?|biceps|triceps|abs|leg day|chest day|stretch(?:es|ing)?|warm[ -]?up|supplements?|creatine|steroids?)\b|ව්‍යායාම|පුහුණු සැලැස්ම|உடற்?\s*பயிற்சி|பயிற்சி\s*திட்ட|(?:வ[ொோாெ]?|[ஒஓ])ர்(?:க்)?க்?[- ]*(?:அ)?வு?ட்/i
 const goals = [
   ['lean bulk', /\blean[ -]?(?:bulk(?:ing)?|muscle|gains?)\b|லீன் பல்க்/i],
   ['fat loss', /\b(?:weight (?:loss|reduce|korai\w*)|los(?:e|ing) (?:\w+ ){0,3}(?:weight|fat|kg)|(?:burn|reduce|cut) (?:\w+ ){0,2}(?:fat|weight)|fat loss|belly fat|slim down|cutting|bara adu\w*|edai kurai\w*)\b|බර අඩු|මේදය|எடை குற|எடையை குற|கொழுப்பு/i],
@@ -80,11 +80,12 @@ function preferences(text, previous) {
   const mealPlan = /\b(?:diet|meal|food|eating)[ -]?(?:plans?|charts?|schedules?|menus?)\b|^diet[!.? ]*$|what (?:can|should) i eat (?:in|for) a day|உணவு(?:த்)?\s*திட்ட|டயட் பிளான்|ආහාර සැලැස්ම/i.test(text) ||
     Boolean(prior?.mealPlan && !training.test(text) && !newGoal && !/\b(?:tips|why|how much)\b/i.test(text))
   const topic = nutrition.test(text) ? 'nutrition' : training.test(text) ? 'exercise' : prior?.topic
+  const workoutPlan = training.test(text) && /plan|routine|split|schedule|ப[ி்]?[ளல][ாே]ன்|திட்ட|සැලැස්ම/i.test(text)
   const food = /\bnon[- ]?veg(?:etarian)?\b/i.test(text) ? 'mixed' : /\bvegan\b/i.test(text) ? 'vegan'
     : /\bvegetarian\b|சைவம்|නිර්මාංශ/i.test(text) ? 'vegetarian' : prior?.food
   const level = text.match(/\b(beginner|intermediate|advanced)\b/i)?.[0].toLowerCase() || prior?.level
   const equipment = text.match(/\b(no equipment|dumbbells? only|at home|at the gym)\b/i)?.[0].toLowerCase() || prior?.equipment
-  return { goal, topic, food, level, equipment, mealPlan }
+  return { goal, topic, food, level, equipment, mealPlan, ...(workoutPlan && { workoutPlan }) }
 }
 
 export async function coachingReply(client, model, member, text, language, previous) {

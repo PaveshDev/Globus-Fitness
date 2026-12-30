@@ -177,6 +177,14 @@ function mock(answer) {
     }),
   }
 }
+test('spoken Tamil workout requests switch a previous diet conversation to training', () => {
+  for (const question of ['workout plan ondu thaangalan', 'வொர்க்அவுட் பிளான் ஒண்டு தாங்கலன்',
+    'வொர்க் அவுட் ப்ளான் ஒன்று தாங்க', 'ஒர்க் அவுட் பிளான்', 'வொர்க்கவுட் பிளான்']) {
+    const result = fallback(question, { intent: 'fitness', language: 'ta', preferences: { mealPlan: true } })
+    assert.equal(result.intent, 'fitness', question)
+    assert.equal(result.language, 'ta')
+  }
+})
 test('fitness questions are distinct from club plans, prices and equipment', () => {
   for (const query of ['diet plan', 'lean bulking tips', 'weight loss tips', 'leg day workout', 'I want to build muscle',
     'உணவு திட்டம்', 'බර අඩු කරගන්නේ කොහොමද?', 'bara adu karanna', 'How many reps for squats?']) {
@@ -202,6 +210,8 @@ test('Groq coaching uses the bounded provider and validates structured output', 
   assert.deepEqual(await m.api.coach('Strength training tips', 'en', { level: 'beginner' }), result)
   assert.equal(m.calls[0].model, models.text)
   assert.equal(m.logs[0].tokens, 90)
+  const week = { ...result, tips: Array.from({ length: 7 }, (_, i) => 'Day ' + (i + 1)) }
+  assert.deepEqual(await mock(week).api.coach('workout plan ondu thaangalan', 'ta', { workoutPlan: true }), week)
   assert.equal(await mock({ kind: 'approve' }).api.coach('A diet plan', 'en', {}), null)
   const meal = mock({ kind: 'advice', title: 'Simple meals', breakfast: 'Oats', lunch: 'Dhal', dinner: 'Rice and vegetables' })
   const menu = await meal.api.coach('Diet plan', 'en', { mealPlan: true })

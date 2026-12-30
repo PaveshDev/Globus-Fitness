@@ -91,7 +91,7 @@ export function bankBlock(language) {
     w.number + ' · ' + bank.accountNumber, bank.branch, bank.accountType].filter(Boolean).join('\n')
 }
 export function languageOf(text) {
-  if (/\b(?:eppo|epp[oau]thu|ethana|enna|irukka|iruku|irukkum|neram|mooduvanga|naalaiku|iniku|evlo|evvalavu|ennoda|mudiyum|thirakkum|enga irukku)\b/i.test(text)) return 'ta'
+  if (/\b(?:thaangala[nm]?|thangala[nm]?|thaanga|tharunga|kudunga|kodunga|venum|ondu|ondru|onnu|eppo|epp[oau]thu|ethana|enna|irukka|iruku|irukkum|neram|mooduvanga|naalaiku|iniku|evlo|evvalavu|ennoda|mudiyum|thirakkum|enga irukku)\b/i.test(text)) return 'ta'
   if (/\b(?:ada|heta|dan|wahala|wahanne|arinne|keeyata|kiyata|irida|senasurada|koheda|thiyenne)\b/i.test(text)) return 'singlish'
   if (/[\u0d80-\u0dff]/.test(text)) return 'si'
   if (/[\u0b80-\u0bff]/.test(text)) return 'ta'
