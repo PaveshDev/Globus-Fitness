@@ -12,6 +12,18 @@ function inviteCode() {
 
 export const groupConfigured = () => baileys && Boolean(inviteCode())
 
+async function linkedGroup(sock, id) {
+  try {
+    return await sock.groupMetadata(id)
+  } catch (error) {
+    if (error?.output?.statusCode !== 500) throw error
+    // Some linked devices fail the interactive query. Only use the exact invite target.
+    const groups = await sock.groupFetchAllParticipating()
+    if (!groups[id]) return null
+    return groups[id]
+  }
+}
+
 // Check the linked account's access without recording the group ID or its roster.
 export async function checkGroupAccess(sock) {
   const code = inviteCode()
@@ -22,7 +34,8 @@ export async function checkGroupAccess(sock) {
     const { id } = await sock.groupGetInviteInfo(code)
     if (!id?.endsWith('@g.us')) return 'invalid-link'
     stage = 'metadata'
-    group = await sock.groupMetadata(id)
+    group = await linkedGroup(sock, id)
+    if (!group) return 'group-not-listed'
   } catch (error) {
     const status = error?.output?.statusCode
     return stage + '-' + (Number.isInteger(status) ? status : 'unavailable')
@@ -62,7 +75,8 @@ export async function onboard(job) {
   const { id } = await sock.groupGetInviteInfo(code)
   if (!id?.endsWith('@g.us')) throw Error('Invalid group')
   // Reconcile a previous attempt if WhatsApp dropped the acknowledgement.
-  const group = await sock.groupMetadata(id)
+  const group = await linkedGroup(sock, id)
+  if (!group) throw Error('Linked account cannot access group')
   if (group.participants.some(p => pn(p.phoneNumber) === phone || pn(p.id) === phone)) return 'already-joined'
   if (!connection.connected()) throw Error('Disconnected')
   if (await recipient(job) !== phone) return 'suppressed'

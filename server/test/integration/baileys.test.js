@@ -77,6 +77,14 @@ test(
     assert.equal(await checkGroupAccess(probe), 'admin-required')
     self.admin = 'admin'
     assert.equal(await checkGroupAccess(probe), 'can-add')
+    const fallback = {
+      ...probe,
+      groupMetadata: async () => { throw Object.assign(Error(), { output: { statusCode: 500 } }) },
+      groupFetchAllParticipating: async () => ({ '123@g.us': { participants: [self] } }),
+    }
+    assert.equal(await checkGroupAccess(fallback), 'can-add')
+    fallback.groupFetchAllParticipating = async () => ({ 'other@g.us': { participants: [self] } })
+    assert.equal(await checkGroupAccess(fallback), 'group-not-listed')
     const denied = async () => { throw Object.assign(Error('Access denied'), { output: { statusCode: 403 } }) }
     assert.equal(await checkGroupAccess({ ...probe, groupMetadata: denied }), 'metadata-403')
     assert.equal(await checkGroupAccess({ ...probe, groupGetInviteInfo: denied }), 'invite-403')
