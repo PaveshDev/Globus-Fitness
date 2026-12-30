@@ -266,6 +266,20 @@ test(
       sock.groupParticipantsUpdate = originalAdd
       const invite = await db.agentJob.findFirst({ where: { userId: user.id, kind: 'send', agent: 7 } })
       assert.ok(!JSON.stringify(invite).includes('SyntheticInviteCode'))
+      // Already present under an opaque WhatsApp ID, including a device suffix.
+      sock.signalRepository = { lidMapping: {
+        getLIDForPN: async jid => jid === phone + '@s.whatsapp.net' ? '54321:2@lid' : null,
+      } }
+      sock.groupMetadata = async () => ({ participants: [{ id: '54321@lid' }] })
+      assert.equal(await onboard(groupJob), 'already-joined')
+      assert.equal(await inviteMember(invite), null)
+      sock.groupMetadata = async () => ({ participants: [{ id: phone + ':3@s.whatsapp.net' }] })
+      assert.equal(await onboard(groupJob), 'already-joined')
+      assert.equal(await inviteMember(invite), null)
+      assert.equal(sent.length, baseline)
+      assert.equal(adds.length, 2)
+      sock.groupMetadata = originalMetadata
+      delete sock.signalRepository
       const change = status => db.payment.update({ where: { id: groupJob.payload.paymentId }, data: { status } })
       await change('CHARGEDBACK')
       assert.equal(await inviteMember(invite), null)

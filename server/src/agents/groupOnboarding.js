@@ -5,6 +5,7 @@ import { account, enqueue, guard, scope } from './supervisor.js'
 import { connection } from './providers/baileysConnection.js'
 import { eligible, pn, sendText } from './providers/baileysProvider.js'
 import { createHash } from 'node:crypto'
+import { jidNormalizedUser } from 'baileys'
 
 const linkFingerprint = code => createHash('sha256').update(code).digest('hex')
 
@@ -27,6 +28,27 @@ async function linkedGroup(sock, id) {
   }
 }
 
+// WhatsApp can identify participants by phone or by a separate linked ID.
+// Resolve only the intended recipient, never fetch phone numbers for the roster.
+async function participant(sock, group, phone, knownLid) {
+  const members = group?.participants
+  if (!members?.length) return
+  const direct = phone && members.find(p => pn(p.phoneNumber) === phone || pn(p.id) === phone)
+  if (direct) return direct
+  let lid = knownLid
+  if (!lid && phone && members.some(p => p.id?.endsWith('@lid') || p.lid)) {
+    try {
+      lid = await sock.signalRepository?.lidMapping?.getLIDForPN(phone + '@s.whatsapp.net')
+    } catch {
+      // WhatsApp still enforces membership when a mapping cannot be resolved.
+    }
+  }
+  if (!lid?.endsWith('@lid')) return
+  const target = jidNormalizedUser(lid)
+  if (!target) return
+  return members.find(p => [p.id, p.lid].some(id => id && jidNormalizedUser(id) === target))
+}
+
 // Check the linked account's access without recording the group ID or its roster.
 export async function checkGroupAccess(sock) {
   const code = inviteCode()
@@ -44,9 +66,7 @@ export async function checkGroupAccess(sock) {
     return stage + '-' + (Number.isInteger(status) ? status : 'unavailable')
   }
   const phone = pn(sock.user?.id)
-  const self = group.participants.find(p =>
-    (phone && [pn(p.phoneNumber), pn(p.id)].includes(phone)) ||
-    (sock.user?.lid && p.id === sock.user.lid.replace(/:\d+@/, '@')))
+  const self = await participant(sock, group, phone, sock.user?.lid)
   if (!self) return 'account-unconfirmed'
   return self.admin || group.memberAddMode ? 'can-add' : 'admin-required'
 }
@@ -80,8 +100,7 @@ export async function onboard(job) {
   if (!id?.endsWith('@g.us')) throw Error('Invalid group')
   // Reconcile a previous attempt if WhatsApp dropped the acknowledgement.
   const group = await linkedGroup(sock, id).catch(() => null)
-  const joined = group => group?.participants?.some(p => pn(p.phoneNumber) === phone || pn(p.id) === phone)
-  if (joined(group)) return 'already-joined'
+  if (await participant(sock, group, phone)) return 'already-joined'
   if (group && connection.connected()) {
     if (await recipient(job) !== phone) return 'suppressed'
     // A private add may be blocked by group permissions, privacy or a full group.
@@ -92,7 +111,8 @@ export async function onboard(job) {
       if (status === '200') return 'added'
       if (status === '409') return 'already-joined'
     } catch {
-      if (connection.connected() && joined(await linkedGroup(sock, id).catch(() => null))) return 'already-joined'
+      if (connection.connected() && await participant(sock, await linkedGroup(sock, id).catch(() => null), phone))
+        return 'already-joined'
     }
   }
   // A valid invite can still work when the linked account cannot read the roster.
@@ -109,13 +129,16 @@ export async function inviteMember(job) {
   if (!phone) return null
   const code = inviteCode()
   if (!code) throw Error('Group invite unavailable')
+  const sock = await connection.ready()
   if (job.payload.linkHash) {
     if (linkFingerprint(code) !== job.payload.linkHash) throw Error('Group link changed')
   } else {
-    const sock = await connection.ready()
     const group = await sock.groupGetInviteInfo(code)
     if (group.id !== job.payload.groupId) throw Error('Group changed')
   }
+  // The member may have joined manually while this invitation waited in the queue.
+  const roster = await linkedGroup(sock, job.payload.groupId).catch(() => null)
+  if (await participant(sock, roster, phone)) return null
   const body = '🏋️ *Globus Fitness Club*\n\nYour admission is confirmed! Join our members’ WhatsApp group for club updates.\n\nhttps://chat.whatsapp.com/' + code
   return sendText(connection, { phone, body }, job.key)
 }
