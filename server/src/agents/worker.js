@@ -1,11 +1,12 @@
 import { scheduleAdmissionReminders, cleanupEnabled } from './admissionReminders.js'
 import { connection } from './providers/baileysConnection.js'
 import { recoveryAgent } from './accountRecovery.js'
+import { voiceLifetime } from './voice.js'
 import { sendText } from './providers/baileysProvider.js'
 import { Blocked } from './providers/dialog360Provider.js'
 import { db } from '../config/database.js'
 import { serializable } from '../services/admissionService.js'
-import { account, audit, dateText, day, enqueue, notify, period, guard, scope } from './supervisor.js'
+import { account, audit, dateText, day, enqueue, notify, period, guard, scope, voiceAgent } from './supervisor.js'
 import { cfg, sandbox, baileys } from './config.js'
 import { dispatch, incoming } from './concierge.js'
 import { onboard, inviteMember, checkGroupAccess } from './groupOnboarding.js'
@@ -122,6 +123,11 @@ export async function schedule(now = new Date()) {
   if (cleanup && !admissionPaused)
     await sweep(2, now).catch(() => console.error('Unpaid registration cleanup failed. Retrying next minute.'))
   const old = new Date(+now - cfg.AI_RETENTION_DAYS * day)
+  await db.agentJob.updateMany({
+    where: { sandbox, agent: voiceAgent, kind: 'incoming', state: { in: ['pending', 'running'] },
+      created: { lt: new Date(+now - voiceLifetime) } },
+    data: { state: 'expired', payload: {} },
+  })
   await db.accountChallenge.deleteMany({ where: { expiresAt: { lte: now } } })
   await db.agentJob.updateMany({
     where: {
@@ -189,6 +195,7 @@ export async function processOne() {
   const now = new Date()
   const excluded = ['context', 'human', 'setting']
   if (baileys && (!connection.connected() || paused.includes(1))) excluded.push('send')
+  if (paused.includes(1)) paused.push(voiceAgent)
   if (!baileys || !connection.connected()) excluded.push('group')
   if (paused.includes(3) || paused.includes(4)) excluded.push('incoming')
   const ready = {
@@ -218,7 +225,9 @@ export async function processOne() {
   }
   const claimed = await db.agentJob.updateMany({
     where,
-    data: { attempts: { increment: 1 }, state: 'running', due: new Date(+now + 180000) },
+    data: { attempts: { increment: 1 }, state: 'running', due: new Date(+now + 180000),
+      // Only the winning worker retains the download capability. Never replay audio.
+      ...(job.agent === voiceAgent && { payload: {} }) },
   })
   if (!claimed.count) return true
   const lease = { key: job.key, attempts: job.attempts + 1, state: 'running' }

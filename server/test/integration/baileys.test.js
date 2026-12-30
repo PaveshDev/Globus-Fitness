@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomUUID, randomInt } from 'node:crypto'
 import { once } from 'node:events'
 
 const local =
@@ -361,6 +361,90 @@ test(
       assert.match(await ask(phone, 'මගේ සැලසුම කුමක්ද?'), /ආයුබෝවන්[\s\S]*මාසික/)
       assert.match(await ask(phone, 'Mage plan eka mokakda?'), /Ayubowan[\s\S]*Maasayaka/)
       assert.match(await ask(phone, 'When does my membership expire?'), /Hi .*\n\n\*Your membership\*/)
+      const { cfg } = await import('../../src/agents/config.js')
+      const { speech, downloadVoice } = await import('../../src/agents/voice.js')
+      const sample = randomBytes(100)
+      const audioMessage = {
+        ptt: true, seconds: 5, fileLength: sample.length, mimetype: 'audio/ogg; codecs=opus',
+        directPath: '/private-test-note', fileSha256: createHash('sha256').update(sample).digest(), mediaKey: randomBytes(32),
+      }
+      const note = (sender, id, changes = {}) => receiveBatch(sock, { type: 'notify', messages: [{
+        key: { remoteJid: sender + '@s.whatsapp.net', id, fromMe: false },
+        messageTimestamp: Math.floor(Date.now() / 1000) + 4,
+        message: { audioMessage: { ...audioMessage, ...changes } },
+      }] }, Date.now())
+      let transcript = 'ஞாயிறு திறக்குமா?'
+      const speechCalls = t.mock.method(speech, 'transcribe', async () => transcript)
+      t.mock.method(speech, 'download', (envelope, sender) =>
+        downloadVoice(envelope, sender, async (_, type) => {
+          assert.equal(type, 'audio')
+          return [sample]
+        }))
+      cfg.AI_ENABLED = true
+      await db.agentEvent.updateMany({ where: { action: scope + 'attempt' }, data: { created: new Date(Date.now() - 61000) } })
+      const beforeNotes = sent.length
+      await note(phone, 'private', { viewOnce: true })
+      await note(phone, 'song', { ptt: false })
+      await note(phone, 'question')
+      await note(phone, 'question')
+      const voiceJobs = { userId: user.id, agent: 9, kind: 'incoming' }
+      const notes = await db.agentJob.findMany({ where: voiceJobs })
+      assert.equal(notes.length, 1)
+      assert.ok(!JSON.stringify(notes).includes(audioMessage.directPath))
+      await assert.rejects(downloadVoice(notes[0].payload.voice, unpaid, async () => [sample]))
+      await assert.rejects(downloadVoice(notes[0].payload.voice, phone, async () => [randomBytes(100)]))
+      await drain()
+      assert.equal(sent.length, beforeNotes + 1)
+      assert.match(sent.at(-1).content.text, /ஞாயிற்றுக்கிழமை/)
+      assert.equal(speechCalls.mock.callCount(), 1)
+      assert.deepEqual((await db.agentJob.findFirst({ where: voiceJobs })).payload, {})
+      assert.match(await ask(phone, 'நாளை? '), /திறந்திருக்கும் நேரம்/)
+      transcript = '1'
+      await note(phone, 'command')
+      await drain()
+      assert.match(sent.at(-1).content.text, /START/)
+      assert.equal((await db.agentMembership.findFirst({ where: { userId: user.id } })).selected, null)
+      transcript = 'Give me a diet plan'
+      await note(unpaid, 'locked')
+      await drain()
+      assert.match(sent.at(-1).content.text, /payment verification/)
+      assert.equal(coaching.length, 2)
+      await note(phone, 'paid')
+      await drain()
+      assert.match(sent.at(-1).content.text, /Meal ideas/)
+      await note(phone, 'long', { seconds: 61 })
+      await drain()
+      assert.match(sent.at(-1).content.text, /60/)
+      await note(phone, 'limited')
+      await note(phone, 'silent')
+      await drain()
+      assert.equal(speechCalls.mock.callCount(), 4)
+      assert.equal(await db.agentJob.count({ where: voiceJobs }), 5)
+      const cashMember = await db.user.findUnique({ where: { phone: cash } })
+      const cashProfile = { userId_sandbox: { userId: cashMember.id, sandbox: true } }
+      const beforePrivacy = sent.length
+      await db.agentControl.upsert({ where: { agent: 9 }, create: { agent: 9, paused: true }, update: { paused: true } })
+      await note(cash, 'paused')
+      await db.agentControl.update({ where: { agent: 9 }, data: { paused: false } })
+      speechCalls.mock.mockImplementationOnce(async () => {
+        await db.user.update({ where: { id: cashMember.id }, data: { phone: '9478' + cash.slice(4) } })
+        return 'What is my payment history?'
+      })
+      await note(cash, 'changed')
+      await drain()
+      await db.user.update({ where: { id: cashMember.id }, data: { phone: cash } })
+      speechCalls.mock.mockImplementationOnce(async () => {
+        await db.agentMembership.update({ where: cashProfile, data: { stoppedAt: new Date(), optedAt: null } })
+        return 'What is my payment history?'
+      })
+      await note(cash, 'revoked')
+      await drain()
+      await note(cash, 'opted-out')
+      await drain()
+      assert.equal(sent.length, beforePrivacy)
+      assert.equal(speechCalls.mock.callCount(), 6)
+      assert.equal(await db.agentJob.count({ where: { ...voiceJobs, userId: cashMember.id } }), 2)
+      cfg.AI_ENABLED = false
       assert.match(await ask(phone, 'திட்டங்கள்'), /பயிற்சி முறைகள்/)
       const chosen = await ask(phone, '1')
       assert.match(chosen, /நீங்கள் தேர்ந்தெடுத்த திட்டம்/)

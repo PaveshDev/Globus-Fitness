@@ -7,12 +7,14 @@ import { Blocked } from './providers/dialog360Provider.js'
 import { hash } from './receipts.js'
 import { db } from '../config/database.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
-import { account, dateText, plans, selectPlan, enqueue, day, jobKey, scope } from './supervisor.js'
+import { account, dateText, plans, selectPlan, enqueue, day, jobKey, scope, voiceAgent } from './supervisor.js'
 import { cfg, sandbox, recipients, channel, baileys, dialog, recipient } from './config.js'
 import { download, outgoing, send } from './whatsapp.js'
 import { submit } from './receipts.js'
 import { ai } from './provider.js'
 import { hoursReply } from './clubHours.js'
+import { listen, voiceCurrent } from './voice.js'
+import { eligible } from './providers/baileysProvider.js'
 import { coachingAllowed, coachingReply, fitnessQuestion } from './fitness.js'
 import { gymAddress, directions } from '../../../client/src/data/clubInfo.js'
 
@@ -152,9 +154,12 @@ export async function incoming(job) {
       await submit(tx, p.user, approved ? current.selected : 'admission', file, null, job.payload.source)
     })
   }
-  const text = payload.text || ''
+  const voice = job.agent === voiceAgent
+  if (voice && (!baileys || !eligible(p.user.phone))) return
+  const text = voice ? await listen(job, p.user.phone) : payload.text || ''
+  if (voice && !text) return
   if (!text) return enqueue(db, 1, 'human', key, userId, { reason: 'Unsupported message' })
-  if (text === '1' && (await admissionStatus(userId)).status === 'APPROVED') {
+  if (!voice && text === '1' && (await admissionStatus(userId)).status === 'APPROVED') {
     return serializable((tx) => selectPlan(tx, userId, 'monthly'))
   }
   const history = await db.agentJob.findMany({
@@ -163,7 +168,7 @@ export async function incoming(job) {
       sandbox,
       kind: 'context',
       key: { startsWith: scope },
-      created: { gt: new Date(Math.max(+p.optedAt, Date.now() - cfg.AI_RETENTION_DAYS * day)) },
+      created: { gt: new Date(Math.max(+p.optedAt, Date.now() - (voice ? 30 * 60000 : cfg.AI_RETENTION_DAYS * day))) },
     },
     orderBy: { created: 'desc' },
     take: cfg.AI_CONTEXT_LIMIT,
@@ -219,6 +224,7 @@ export async function incoming(job) {
         !/\b(?:my|what|how|please|can|give|need|want)\b/i.test(text)) answer.language = previous.language
     const coaching = await coachingReply(db, ai, p, text, answer.language, previous)
     return serializable(async tx => {
+      if (voice && !await voiceCurrent(tx, job, p.user.phone)) return
       await enqueue(tx, 1, 'context', key, userId, {
         intent, language: answer.language, ...(coaching.preferences && { preferences: coaching.preferences }),
       })
@@ -229,6 +235,7 @@ export async function incoming(job) {
     })
   }
   await serializable(async (tx) => {
+    if (voice && !await voiceCurrent(tx, job, p.user.phone)) return
     await enqueue(tx, 1, 'context', key, userId, answer)
     await enqueue(tx, 1, 'send', key, userId, {
       type: 'reply',

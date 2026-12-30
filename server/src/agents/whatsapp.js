@@ -9,6 +9,7 @@ import { serializable } from '../services/admissionService.js'
 import { account, audit, enqueue, profile, day, jobKey } from './supervisor.js'
 import { hash } from './receipts.js'
 import { normalizePhone } from '../validators/index.js'
+import { queueVoice } from './voice.js'
 
 const meta = (k) => process.env['WHATSAPP_' + k]
 const equal = (a, b) =>
@@ -179,6 +180,10 @@ export async function ingest(tx, event) {
         const stop = /^(stop|unsubscribe|නවත්වන්න|நிறுத்து)$/i.test(text)
         const member = await profile(tx, user.id)
         if (member.inboundAt && timestamp < +member.inboundAt && !media && !stop) continue
+        if (baileys && 'voice' in message) {
+          await queueVoice(tx, member, id, timestamp, message.voice)
+          continue
+        }
         const start = /^start$/i.test(text)
         const inboundAt = new Date(Math.max(timestamp, Number(member.inboundAt)))
         await tx.agentMembership.update({

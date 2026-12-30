@@ -9,6 +9,7 @@ import { serializable } from '../../services/admissionService.js'
 import { enqueue, scope, account } from '../supervisor.js'
 import { recoveryAgent, securityMessage } from '../accountRecovery.js'
 import { coachingAllowed } from '../fitness.js'
+import { encodeVoice } from '../voice.js'
 
 export const eligible = (phone) =>
   baileys &&
@@ -99,6 +100,9 @@ export async function incomingEvent(sock, msg, since) {
   const id = hash(from + ':' + key.id)
   const body = m.conversation || m.extendedTextMessage?.text
   if (typeof body === 'string' && body.trim()) return { id, from, timestamp, text: { body } }
+  const audio = m.audioMessage || m.ephemeralMessage?.message?.audioMessage
+  if (audio?.ptt === true && !audio.viewOnce)
+    return { id, from, timestamp, voice: encodeVoice(audio, from) }
   if (m.imageMessage || m.documentMessage) {
     const media = encodeMedia(m, from)
     if (media) return { id, from, timestamp, document: { id: media } }

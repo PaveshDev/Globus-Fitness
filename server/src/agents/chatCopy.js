@@ -2,6 +2,8 @@ import { bank } from './config.js'
 
 const copy = {
   en: {
+    voiceRetry: 'I couldn’t process that voice note. Please type your question or try a clear recording of up to 60 seconds later.',
+    voiceCommand: 'No changes made. Please type the plan number, START or STOP to confirm your choice.',
     hello: 'Hi', greeting: 'Welcome to Globus Fitness Club! How can we help you today?',
     thanks: 'You’re welcome! Have a great workout. 💪',
     hours: 'Opening hours', location: 'Find us', equipment: 'Our equipment',
@@ -17,6 +19,8 @@ const copy = {
     lastPaid: 'Last confirmed payment', renewal: 'Your renewal', admission: 'Admission',
   },
   si: {
+    voiceRetry: 'හඬ පණිවිඩය හඳුනාගත නොහැකි විය. කරුණාකර ප්‍රශ්නය ලියන්න හෝ පසුව තත්පර 60ක් දක්වා පැහැදිලි හඬ පණිවිඩයක් එවන්න.',
+    voiceCommand: 'කිසිවක් වෙනස් කළේ නැහැ. තහවුරු කිරීමට සැලසුම් අංකය, START හෝ STOP ටයිප් කරන්න.',
     hello: 'ආයුබෝවන්', greeting: 'Globus Fitness Club වෙත සාදරයෙන් පිළිගනිමු! අපෙන් ඔබට අවශ්‍ය සහාය කුමක්ද?',
     thanks: 'ඔබට උදව් කරන්න ලැබීම සතුටක්! 💪',
     hours: 'විවෘත වේලාවන්', location: 'අපගේ ලිපිනය', equipment: 'ව්‍යායාම උපකරණ',
@@ -32,6 +36,8 @@ const copy = {
     lastPaid: 'අවසන් වරට තහවුරු කළ ගෙවීම', renewal: 'සාමාජිකත්වය අලුත් කිරීම', admission: 'ඇතුළත් වීම',
   },
   ta: {
+    voiceRetry: 'குரல் செய்தியைப் புரிந்துகொள்ள முடியவில்லை. கேள்வியைத் தட்டச்சு செய்யுங்கள் அல்லது பிறகு 60 வினாடிகளுக்குள் தெளிவாகப் பதிவு செய்து அனுப்புங்கள்.',
+    voiceCommand: 'மாற்றம் செய்யப்படவில்லை. உறுதிப்படுத்த திட்ட எண்ணை அல்லது START, STOP ஆகியவற்றில் ஒன்றைத் தட்டச்சு செய்யுங்கள்.',
     hello: 'வணக்கம்', greeting: 'Globus Fitness Club உங்களை வரவேற்கிறது! உங்களுக்கு என்ன உதவி வேண்டும்?',
     thanks: 'உங்களுக்கு உதவியதில் மகிழ்ச்சி! 💪',
     hours: 'திறந்திருக்கும் நேரம்', location: 'எங்கள் முகவரி', equipment: 'உடற்பயிற்சிக் கருவிகள்',
@@ -47,6 +53,8 @@ const copy = {
     lastPaid: 'கடைசியாக உறுதி செய்யப்பட்ட கட்டணம்', renewal: 'உறுப்பினர் புதுப்பிப்பு', admission: 'சேர்க்கை',
   },
   singlish: {
+    voiceRetry: 'Voice note eka therune naha. Prashnaya type karanna, nathnam passe seconds 60 athulatha pahadili voice note ekak ewanna.',
+    voiceCommand: 'Kisima wenasak kale naha. Confirm karanna plan number eka, START ho STOP type karanna.',
     hello: 'Ayubowan', greeting: 'Globus Fitness Club ekata oyawa piligannawa! Apita kohomada udaw karanna puluwan?',
     thanks: 'Oyawa help karanna labuna eka sathutak! 💪',
     hours: 'Gym eka arala thiyena welaawa', location: 'Ape lipinaya', equipment: 'Ape equipment',

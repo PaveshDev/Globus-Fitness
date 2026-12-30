@@ -15,7 +15,9 @@ export const agents = [
   'Overdue accounts',
   'WhatsApp group onboarding',
   'Account recovery',
+  'WhatsApp voice notes',
 ]
+export const voiceAgent = 9
 export const account = (userId) => ({ userId_sandbox: { userId, sandbox } })
 export const audit = (tx, agent, action, subject, actor) =>
   tx.agentEvent.create({ data: { agent, action, subject, actor } })

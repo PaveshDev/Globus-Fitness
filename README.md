@@ -1,6 +1,14 @@
 # Globus Fitness
 
-See the [seven-agent setup and release checklist](server/AGENTS-README.md) before applying migrations, enabling GroqCloud or configuring WhatsApp. Agent workers, messaging, real OCR and destructive cleanup default to off.
+See the [agent setup and release checklist](server/AGENTS-README.md) before applying migrations, enabling GroqCloud or configuring WhatsApp. Agent workers, messaging, real OCR and destructive cleanup default to off.
+
+### WhatsApp voice notes
+
+The Baileys worker accepts regular direct WhatsApp voice notes from opted-in members. Administrators can pause **WhatsApp voice notes** independently under **AI agents**. Voice notes must be Ogg Opus, up to 60 seconds and 2 MiB. View-once notes, groups and audio attachments are ignored. The app sends the recording to Groq Whisper Large V3 Turbo for transcription when Groq and privacy review are enabled. Inform members about external processing and ask them to keep passwords and verification codes out of recordings.
+
+The queue holds an encrypted, sender-bound download reference until claimed. Jobs expire after ten minutes. Audio and the raw transcript are processed in memory. The concierge uses recent context and the same membership checks as text chat. Responses are text. Type plan numbers and START or STOP to make changes.
+
+Each member can submit four notes per five minutes and use up to twelve transcription attempts per rolling day. The worker also caps attempts at eight per minute and uses the configured daily request limit separately for Whisper. The admin usage count includes reservations before downloading. Audio does not consume the chat token budget. Unclear speech, service failures and limits prompt a typed question. Repeated excess requests are ignored.
 
 React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL through Prisma 7. Existing gym photos, pricing, public pages, WhatsApp contact links, and jersey presentation are preserved.
 
