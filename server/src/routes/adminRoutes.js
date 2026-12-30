@@ -11,7 +11,7 @@ import { requireAuth } from '../middleware/authMiddleware.js'
 import { requireAdmin } from '../middleware/roleMiddleware.js'
 import { listPayments } from '../services/paymentService.js'
 import { userSelect, hashPassword, httpError } from '../utils/index.js'
-import { normalizePhone } from '../validators/index.js'
+import { registration, isUuid } from '../validators/index.js'
 import { listAdmissions, confirmAdmissionNotification } from '../services/admissionService.js'
 
 const router = Router()
@@ -38,21 +38,9 @@ router.post('/admissions/:paymentId/verify', async (req, res) => {
 router.post('/members/walk-in', async (req, res) => {
   const { cashCollected, whatsappConsent } = req.body || {}
   if (typeof cashCollected !== 'boolean') throw httpError(400, 'Confirm the admission payment status.')
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-  const phone = normalizePhone(req.body?.phone)
-  const nic = typeof req.body?.nic === 'string' ? req.body.nic.trim().toUpperCase() : ''
-  let password = typeof req.body?.password === 'string' && req.body.password.trim() ? req.body.password.trim() : ''
-  
-  if (name.length < 2 || name.length > 120) throw httpError(400, 'Enter a member name between 2 and 120 characters.')
-  if (!phone) throw httpError(400, 'Enter a valid Sri Lankan phone number (e.g. 0771234567).')
-  if (!/^(?:\d{9}[VX]|\d{12})$/.test(nic)) throw httpError(400, 'Enter a valid NIC number.')
-  
-  // If no password provided, auto-generate standard initial password
-  if (!password) {
-    password = randomBytes(16).toString('base64url')
-  } else if (password.length < 8) {
-    throw httpError(400, 'Password must be at least 8 characters long.')
-  }
+  const supplied = req.body.password
+  const initial = supplied === undefined || supplied === '' ? randomBytes(16).toString('base64url') + 'Aa1' : supplied
+  const { name, phone, nic, password } = registration({ ...req.body, password: initial })
 
   // Check unique phone / nic
   const existingUser = await db.user.findFirst({
@@ -82,6 +70,7 @@ router.post('/members/walk-in', async (req, res) => {
 })
 
 router.post('/members/:userId/admit', async (req, res) => {
+  if (!isUuid(req.params.userId)) throw httpError(400, 'Invalid member ID.')
   const user = await db.user.findUnique({ where: { id: req.params.userId } })
   if (!user) throw httpError(404, 'Member not found.')
 

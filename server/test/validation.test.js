@@ -14,6 +14,10 @@ test('registration enforces identity fields and password policy on the server', 
   assert.deepEqual(registration(valid), { ...valid, name: 'Test Member', phone: '94771234567', nic: '123456789V' })
   for (const field of ['name', 'phone', 'nic', 'password']) assert.throws(() => registration({ ...valid, [field]: '' }), { status: 400 })
   assert.throws(() => registration({ ...valid, password: 'a'.repeat(129) }), { status: 400 })
+  for (const name of ['<b>Name</b>', 'Test\u0000Name', '1234']) {
+    assert.throws(() => registration({ ...valid, name }), { status: 400 })
+  }
+  assert.throws(() => registration({ ...valid, whatsappConsent: 'true' }), { status: 400 })
 })
 
 test('passwords use salted scrypt hashes and reject incorrect credentials', async () => {
@@ -29,4 +33,5 @@ test('checkout accepts only expected billing fields and requires a request ID', 
   assert.deepEqual(checkoutInput({ ...input, amountMinor: 1, status: 'PAID' }), input)
   assert.throws(() => checkoutInput({ ...input, billingEmail: 'bad' }), { status: 400 })
   assert.throws(() => checkoutInput({ ...input, idempotencyKey: 'bad' }), { status: 400 })
+  assert.throws(() => checkoutInput({ ...input, billingCity: 'City\u0000Name' }), { status: 400 })
 })

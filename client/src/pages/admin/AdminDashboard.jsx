@@ -313,12 +313,15 @@ export default function AdminDashboard() {
                   <label htmlFor="walkin-password">Initial Password (Optional)</label>
                   <input 
                     id="walkin-password" 
-                    type="text" 
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
                     placeholder="Leave blank to generate"
                     value={walkInForm.password}
                     onChange={(e) => setWalkInForm({ ...walkInForm, password: e.target.value })}
                   />
-                  <small style={{ color: '#94a3b8' }}>If left blank, a secure temporary password will be generated.</small>
+                  <small style={{ color: '#94a3b8' }}>Use 8–128 characters with uppercase, lowercase and a number, or leave blank to generate a password.</small>
                 </div>
 
                 <label className="walkin-option">

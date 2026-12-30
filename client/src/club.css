@@ -142,7 +142,8 @@
 .image-fallback { display: grid; place-items: center; min-height: 100%; color: var(--club-muted); }
 .gallery-bar, .gallery-position { display: flex; align-items: center; gap: 10px; }
 .hours-link { margin-right: auto; font-size: 13px; color: #dedbd7; }
-.hours-link strong { color: white; }
+.hours-link strong { display: block; color: white; }
+.hours-link span { line-height: 1.6; }
 .gallery-caption { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; margin-right: 10px; }
 .gallery-caption span { margin-right: 20px; display: inline-block; color: var(--club-text); }
 .gallery-position button {

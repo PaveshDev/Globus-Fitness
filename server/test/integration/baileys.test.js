@@ -254,6 +254,15 @@ test(
       assert.match(await ask(phone, 'What is my current plan?'), /Monthly membership/)
       assert.match(await ask(phone, 'When did I join?'), /Registered/)
       assert.match(await ask(phone, 'Show my payment history'), /Admission fee · LKR 2,500/)
+      assert.match(await ask(phone, 'How much?'), /LKR 2,500/)
+      assert.match(await ask(unpaid, 'Where are you and are you open now?'), /Akkaraipattu[\s\S]*(Open|Closed) now[\s\S]*Closed on Sundays/)
+      assert.match(await ask(phone, 'ஞாயிறு திறக்குமா?'), /4 PM – 10 PM[\s\S]*ஞாயிற்றுக்கிழமை/)
+      assert.match(await ask(phone, 'நாளை?'), /திறந்திருக்கும் நேரம்/)
+      // Start the next simulated conversation outside this fixture's one-minute send window.
+      await db.agentEvent.updateMany({
+        where: { action: scope + 'attempt' },
+        data: { created: new Date(Date.now() - 61000) },
+      })
       assert.match(await ask(unpaid, 'Show recent payments'), /No confirmed payments/)
       assert.match(await ask(unpaid, 'How much do I owe?'), /Pay admission by/)
       assert.match(await ask(phone, 'When is my next payment?'), /Renewal price · LKR 2,500/)

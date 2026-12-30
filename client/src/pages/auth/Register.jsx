@@ -48,8 +48,6 @@ export default function Register() {
   const [form, setForm] = useState(initialForm)
   const [errors, setErrors] = useState({})
   const [submitMessage, setSubmitMessage] = useState('')
-  const [whatsappConsent,setConsent]=useState(false)
-  const [groupConsent, setGroupConsent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   function updateField(event) {
@@ -102,7 +100,14 @@ export default function Register() {
     setSubmitting(true)
     setSubmitMessage('')
     try {
-      const details = { whatsappConsent, groupConsent: whatsappConsent && groupConsent, name: form.name, phone: form.phone, nic: form.nic, password: form.password }
+      const details = {
+        name: form.name,
+        phone: form.phone,
+        nic: form.nic,
+        password: form.password,
+        whatsappConsent: true,
+        groupConsent: true,
+      }
       const result = await api('/auth/register', { method: 'POST', body: details })
       setRegistered(true)
       setUser(result.user)
@@ -163,12 +168,11 @@ export default function Register() {
             </div>
           </div>
 
-          <label className="agent-consent"><input type="checkbox" checked={whatsappConsent} onChange={e=>setConsent(e.target.checked)} />Send me admission reminders, payment confirmations and membership updates on WhatsApp. Optional. Reply STOP anytime.</label>
-          {whatsappConsent && <label className="agent-consent">
-            <input type="checkbox" checked={groupConsent} onChange={e => setGroupConsent(e.target.checked)} />
-            Add me to the club WhatsApp group after approval, or send me an invite. Other members may see my number.
-          </label>}
-          <button type="submit" className="button button-primary auth-submit" disabled={submitting}>
+          <p className="field-hint" id="whatsapp-notice">
+            By creating an account, you agree to receive WhatsApp reminders, payment confirmations and membership updates.
+            After approval, we’ll add you to the club WhatsApp group or send an invite. Other members may see your number.
+          </p>
+          <button type="submit" className="button button-primary auth-submit" aria-describedby="whatsapp-notice" disabled={submitting}>
             {submitting ? 'Creating account…' : 'Create account'}
             <Icon name="arrow" />
           </button>

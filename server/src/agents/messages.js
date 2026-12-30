@@ -1,4 +1,5 @@
 import { chatNotice } from './chatNotices.js'
+import { hoursReply } from './clubHours.js'
 import { env } from '../config/env.js'
 import { bank, bankText } from './config.js'
 import { dateText, day, scope } from './supervisor.js'
@@ -23,7 +24,7 @@ Status — Awaiting payment
 {reminder}
 
 📍 Akkaraipattu, Sri Lanka
-Open daily | 6 AM – 10 PM
+${hoursReply()}
 
 *SHOW UP. GET STRONGER.* 🔥
 — Team Globus Fitness Club
@@ -64,7 +65,7 @@ Duration — 30 days from registration
 View your membership and payments at {dashboard}
 
 📍 Akkaraipattu, Sri Lanka
-Open daily | 6 AM – 10 PM
+${hoursReply()}
 
 *YOUR GOALS. OUR COMMITMENT.*
 *SHOW UP. GET STRONGER.* 🔥

@@ -4,7 +4,7 @@ const copy = {
   en: {
     hello: 'Hi', greeting: 'Welcome to Globus Fitness Club! How can we help you today?',
     thanks: 'You’re welcome! Have a great workout. 💪',
-    hours: 'Opening hours', daily: 'Every day', equipment: 'Our equipment',
+    hours: 'Opening hours', location: 'Find us', equipment: 'Our equipment',
     gear: 'Train with free weights, strength machines and cardio equipment.',
     help: 'Please contact the gym team for help with this question.',
     menu: 'Renewal plans', choose: 'Reply with the number of the plan you’d like.',
@@ -19,7 +19,7 @@ const copy = {
   si: {
     hello: 'ආයුබෝවන්', greeting: 'Globus Fitness Club වෙත සාදරයෙන් පිළිගනිමු! අපෙන් ඔබට අවශ්‍ය සහාය කුමක්ද?',
     thanks: 'ඔබට උදව් කරන්න ලැබීම සතුටක්! 💪',
-    hours: 'විවෘත වේලාවන්', daily: 'සෑම දිනකම', equipment: 'ව්‍යායාම උපකරණ',
+    hours: 'විවෘත වේලාවන්', location: 'අපගේ ලිපිනය', equipment: 'ව්‍යායාම උපකරණ',
     gear: 'බර ඉසිලීමේ උපකරණ, ශක්ති පුහුණු යන්ත්‍ර සහ කාඩියෝ උපකරණ තිබෙනවා.',
     help: 'මේ ගැන වැඩිදුර සහාය සඳහා අපගේ කාර්ය මණ්ඩලය අමතන්න.',
     menu: 'සාමාජිකත්වය අලුත් කිරීමේ සැලසුම්', choose: 'ඔබ කැමති සැලසුමේ අංකය එවන්න.',
@@ -34,7 +34,7 @@ const copy = {
   ta: {
     hello: 'வணக்கம்', greeting: 'Globus Fitness Club உங்களை வரவேற்கிறது! உங்களுக்கு என்ன உதவி வேண்டும்?',
     thanks: 'உங்களுக்கு உதவியதில் மகிழ்ச்சி! 💪',
-    hours: 'திறந்திருக்கும் நேரம்', daily: 'தினமும்', equipment: 'உடற்பயிற்சிக் கருவிகள்',
+    hours: 'திறந்திருக்கும் நேரம்', location: 'எங்கள் முகவரி', equipment: 'உடற்பயிற்சிக் கருவிகள்',
     gear: 'எடைப் பயிற்சிக்கான கருவிகள், வலிமைப் பயிற்சி இயந்திரங்கள் மற்றும் கார்டியோ கருவிகள் உள்ளன.',
     help: 'இந்தக் கேள்விக்கு உதவி பெற எங்கள் குழுவைத் தொடர்பு கொள்ளுங்கள்.',
     menu: 'புதுப்பிப்புத் திட்டங்கள்', choose: 'நீங்கள் விரும்பும் திட்டத்தின் எண்ணைப் பதிலாக அனுப்புங்கள்.',
@@ -49,7 +49,7 @@ const copy = {
   singlish: {
     hello: 'Ayubowan', greeting: 'Globus Fitness Club ekata oyawa piligannawa! Apita kohomada udaw karanna puluwan?',
     thanks: 'Oyawa help karanna labuna eka sathutak! 💪',
-    hours: 'Gym eka arala thiyena welaawa', daily: 'Hema dawasakama', equipment: 'Ape equipment',
+    hours: 'Gym eka arala thiyena welaawa', location: 'Ape lipinaya', equipment: 'Ape equipment',
     gear: 'Free weights, strength machines saha cardio equipment thiyenawa.',
     help: 'Me gana udaw ganna ape gym team ekata katha karanna.',
     menu: 'Renew karanna puluwan plans', choose: 'Oya kamathi plan eke ankaya reply karanna.',
@@ -75,6 +75,8 @@ export function bankBlock(language) {
     w.number + ' · ' + bank.accountNumber, bank.branch, bank.accountType].filter(Boolean).join('\n')
 }
 export function languageOf(text) {
+  if (/\b(?:eppo|epp[oau]thu|ethana|enna|irukka|iruku|irukkum|neram|mooduvanga|naalaiku|iniku|evlo|evvalavu|ennoda|mudiyum|thirakkum|enga irukku)\b/i.test(text)) return 'ta'
+  if (/\b(?:ada|heta|dan|wahala|wahanne|arinne|keeyata|kiyata|irida|senasurada|koheda|thiyenne)\b/i.test(text)) return 'singlish'
   if (/[\u0d80-\u0dff]/.test(text)) return 'si'
   if (/[\u0b80-\u0bff]/.test(text)) return 'ta'
   if (/\b(?:dawas\w*|mage|mata|mama|eka|eke|kiyada|keeyada|kiyak|kiyala|wela+wa|kohomada|thiyena\w*|kawadada|kawadda|arala|ayubowan|sthuthi|istuti|gewanna|register una|iwara|wenne|balanna|puluwan)\b/i.test(text)) return 'singlish'

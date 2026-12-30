@@ -2,6 +2,7 @@ import { whatsAppUrl } from '../../utils/whatsapp.js'
 import { Link } from 'react-router'
 import { dayPassFee, formatPrice, monthlyFee } from '../../data/gym.js'
 import Icon from '../common/Icon.jsx'
+import { openingDays, closedDay, hours } from '../../data/clubInfo.js'
 
 export default function MembershipSection() {
   return (
@@ -26,7 +27,7 @@ export default function MembershipSection() {
             <h3>Day pass</h3>
             <p className="plan-price">{formatPrice(dayPassFee)} <span>/ day</span></p>
             <p>Walk in and pay the staff member in charge at the gym. No registration, admission fee or monthly commitment.</p>
-            <p className="walk-in-hours"><Icon name="time" /> Open daily · 6 AM – 10 PM</p>
+            <p className="walk-in-hours"><Icon name="time" /><span>{openingDays}<br />{hours}<br />{closedDay}</span></p>
           </article>
         </div>
         <p className="membership-note">

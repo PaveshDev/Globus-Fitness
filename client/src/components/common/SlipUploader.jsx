@@ -135,7 +135,8 @@ export default function SlipUploader({ onUpload, busy, title = 'Upload Payment P
           value={reference}
           onChange={(e) => setReference(e.target.value)}
           disabled={busy}
-          maxLength={150}
+          maxLength={100}
+          minLength={3}
         />
       </div>
 

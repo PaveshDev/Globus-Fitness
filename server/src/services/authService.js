@@ -46,7 +46,7 @@ const dummyHash = await hashPassword('Unused-login-comparison-1')
 
 export async function login(body, res) {
   const phone = normalizePhone(body?.phone)
-  if (!phone || typeof body?.password !== 'string' || body.password.length > 128) {
+  if (!phone || typeof body?.password !== 'string' || !body.password || body.password.length > 128) {
     throw httpError(400, 'Enter your phone number and password.')
   }
   const user = await db.user.findUnique({ where: { phone } })

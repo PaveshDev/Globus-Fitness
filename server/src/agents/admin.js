@@ -283,7 +283,7 @@ adminAgents.post('/:action', async (req, res) => {
   const actor = req.user.id
   await serializable(async (tx) => {
     if (action === 'greeting' && (dialog || baileys)) {
-      const text = req.body.body?.trim?.()
+      const text = typeof req.body?.body === 'string' ? req.body.body.trim() : ''
       if (
         !text ||
         text.length > 200 ||
@@ -348,7 +348,7 @@ adminAgents.post('/:action', async (req, res) => {
       if (await tx.agentJob.count({ where: { key: scope + 'send:' + testKey } }))
         throw httpError(429, 'Only one test per minute.')
       await enqueue(tx, 1, 'send', testKey, tester.id, { type: 'test', body: text.trim(), template })
-    } else if (['retry', 'resolve', 'escalate'].includes(action) && typeof key === 'string') {
+    } else if (['retry', 'resolve', 'escalate'].includes(action) && typeof key === 'string' && key.length <= 512) {
       const job = await tx.agentJob.findFirst({ where: { key, sandbox } })
       if (!job) throw httpError(404, 'Missing job.')
       if (['incoming', 'send', 'status', 'group'].includes(job.kind) && !job.key.startsWith(scope))

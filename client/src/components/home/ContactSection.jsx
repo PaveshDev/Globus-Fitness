@@ -2,9 +2,9 @@ import { whatsAppUrl } from '../../utils/whatsapp.js'
 import ContactLink from '../common/ContactLink.jsx'
 import Icon from '../common/Icon.jsx'
 
-const GYM_ADDRESS = '6R5R+R7V, 7, Akkaraipattu'
-const MAP_QUERY = encodeURIComponent(GYM_ADDRESS)
-const GOOGLE_MAPS_REDIRECT_URL = `https://www.google.com/maps/search/?api=1&query=${MAP_QUERY}`
+import { gymAddress, directions, openingDays, closedDay, hours } from '../../data/clubInfo.js'
+
+const MAP_QUERY = encodeURIComponent(gymAddress)
 const GOOGLE_MAPS_EMBED_URL = `https://maps.google.com/maps?q=${MAP_QUERY}&t=&z=16&ie=UTF8&iwloc=&output=embed`
 
 export default function ContactSection() {
@@ -28,7 +28,7 @@ export default function ContactSection() {
                 </span>
                 <div className="location-text">
                   <span className="location-label">Gym Address</span>
-                  <strong className="location-value">{GYM_ADDRESS}</strong>
+                  <strong className="location-value">{gymAddress}</strong>
                   <span className="location-sub">Akkaraipattu, Eastern Province, Sri Lanka</span>
                 </div>
               </div>
@@ -39,8 +39,8 @@ export default function ContactSection() {
                 </span>
                 <div className="location-text">
                   <span className="location-label">Opening Hours</span>
-                  <strong className="location-value">6:00 AM – 10:00 PM</strong>
-                  <span className="location-sub">Open daily &bull; Monday through Sunday</span>
+                  <strong className="location-value">{hours}</strong>
+                  <span className="location-sub">{openingDays} · {closedDay}</span>
                 </div>
               </div>
 
@@ -59,11 +59,11 @@ export default function ContactSection() {
             <div className="location-actions-group">
               <div className="location-actions">
                 <a
-                  href={GOOGLE_MAPS_REDIRECT_URL}
+                  href={directions}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="button button-primary"
-                  aria-label={`Open location ${GYM_ADDRESS} in Google Maps`}
+                  aria-label={`Open location ${gymAddress} in Google Maps`}
                 >
                   <span>Open in Google Maps</span>
                   <Icon name="external" />
@@ -97,7 +97,7 @@ export default function ContactSection() {
           <div className="location-map-wrapper">
             <div className="map-badge" aria-hidden="true">
               <span className="map-badge-dot" />
-              <span>Globus Fitness &bull; {GYM_ADDRESS}</span>
+              <span>Globus Fitness &bull; {gymAddress}</span>
             </div>
             <iframe
               className="location-iframe"

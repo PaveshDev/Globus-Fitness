@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { gymSlides, photoUrl } from '../../data/gym.js'
+import { openingDays, closedDay, hours } from '../../data/clubInfo.js'
 import GymImage from '../common/GymImage.jsx'
 import Icon from '../common/Icon.jsx'
 
@@ -56,7 +57,9 @@ export default function GymSlideshow() {
         ))}
       </div>
       <div className="container gallery-bar">
-        <a href="#contact" className="hours-link"><Icon name="time" />Open daily <strong>6 AM – 10 PM</strong></a>
+        <a href="#contact" className="hours-link">
+          <Icon name="time" /><span>{openingDays} · {closedDay}<strong>{hours}</strong></span>
+        </a>
         <span className="gallery-caption" aria-live="off">
           <span key={active}>{gymSlides[active].label}</span>
           {number(active + 1)} / {number(count)}

@@ -1,7 +1,9 @@
 import { httpError } from '../utils/index.js'
 
+const unsafeText = /[<>\p{Cc}\u202a-\u202e\u2066-\u2069]/u
+
 export function normalizePhone(value) {
-  if (typeof value !== 'string' || !/^[+\d\s()-]{9,25}$/.test(value)) return ''
+  if (typeof value !== 'string' || value.length > 25 || !/^\+?[\d ()-]{9,25}$/.test(value)) return ''
   let digits = value.replace(/\D/g, '')
   if (digits.startsWith('0')) digits = `94${digits.slice(1)}`
   else if (digits.length === 9) digits = `94${digits}`
@@ -14,7 +16,10 @@ export function registration(body = {}) {
   const nic = typeof body.nic === 'string' ? body.nic.trim().toUpperCase() : ''
   const password = typeof body.password === 'string' ? body.password : ''
   const fields = {}
-  if (name.length < 2 || name.length > 120) fields.name = 'Enter a name between 2 and 120 characters.'
+  if (name.length < 2 || name.length > 120 || unsafeText.test(name) || !/\p{L}/u.test(name)) fields.name = 'Enter a valid name between 2 and 120 characters.'
+  for (const key of ['whatsappConsent', 'groupConsent']) {
+    if (body[key] !== undefined && typeof body[key] !== 'boolean') fields[key] = 'Expected a true or false value.'
+  }
   if (!phone) fields.phone = 'Enter a valid Sri Lankan phone number.'
   if (!/^(?:\d{9}[VX]|\d{12})$/.test(nic)) fields.nic = 'Enter a valid NIC number.'
   if (password.length < 8 || password.length > 128 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
@@ -30,7 +35,7 @@ export function checkoutInput(body = {}) {
   const result = {}
   for (const [key, max] of Object.entries(limits)) {
     result[key] = typeof body[key] === 'string' ? body[key].trim() : ''
-    if (!result[key] || result[key].length > max) fields[key] = `Required; maximum ${max} characters.`
+    if (!result[key] || result[key].length > max || unsafeText.test(result[key])) fields[key] = `Enter valid text up to ${max} characters.`
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result.billingEmail)) fields.billingEmail = 'Enter a valid email address.'
   if (!isUuid(body.idempotencyKey)) fields.idempotencyKey = 'A valid checkout request ID is required.'

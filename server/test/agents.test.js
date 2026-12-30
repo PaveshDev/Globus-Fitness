@@ -121,9 +121,26 @@ for (const [text, language, intent] of [
     const result = fallback(text)
     assert.equal(result.language, language)
     assert.equal(result.intent, intent)
-    assert.match(reply(result), intent === 'hours' ? /06:00/ : /2,500/)
+    assert.match(reply(result), intent === 'hours' ? /5 AM – 10 AM/ : /2,500/)
   })
 }
+test('Colombo session boundaries, midday break and Sunday closure', async () => {
+  const { hoursReply } = await import('../src/agents/clubHours.js')
+  for (const [time, open] of [['04:59',false],['05:00',true],['10:00',false],['16:00',true],['21:59',true],['22:00',false]]) {
+    const message = hoursReply('en', true, new Date('2026-12-26T' + time + ':00+05:30'))
+    assert.ok(message.includes(open ? 'Open now' : 'Closed now'))
+    assert.match(message, /Monday – Saturday[\s\S]*5 AM – 10 AM[\s\S]*4 PM – 10 PM[\s\S]*Closed on Sundays/)
+  }
+  assert.match(hoursReply('en', true, new Date('2026-12-27T09:00:00+05:30')), /Closed now/)
+})
+test('language and recent context resolve short follow-ups without guessing private data', () => {
+  assert.equal(fallback('Gym eppo open?').language, 'ta')
+  assert.equal(fallback('Irida wahala da?').intent, 'hours')
+  assert.equal(fallback('Tomorrow?', { language: 'ta', intent: 'hours' }).language, 'ta')
+  assert.equal(fallback('How much?', { language: 'en', intent: 'history' }).intent, 'lastPaid')
+  assert.equal(fallback('How much?', { language: 'en', intent: 'membership' }).intent, 'renewal')
+  assert.match(reply(fallback('Where is the gym?')), /Akkaraipattu/)
+})
 function mock(answer) {
   const calls = [],
     logs = []

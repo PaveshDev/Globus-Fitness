@@ -12,6 +12,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 export const env = {
+  trustProxy: process.env.TRUST_PROXY === '1' || process.env.RENDER === 'true',
   port,
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   production: process.env.NODE_ENV === 'production',
@@ -31,5 +32,14 @@ export const env = {
 }
 
 if (!env.databaseUrl) throw new Error('Set DATABASE_URL in server/.env.')
+if (env.production) {
+  const origin = new URL(env.clientOrigin)
+  if (origin.protocol !== 'https:' || origin.origin !== env.clientOrigin) {
+    throw new Error('Set CLIENT_ORIGIN to the exact HTTPS site origin.')
+  }
+  if (env.payhere.publicApiUrl && new URL(env.payhere.publicApiUrl).protocol !== 'https:') {
+    throw new Error('PUBLIC_API_URL must use HTTPS.')
+  }
+}
 if (!env.jwtSecret || env.jwtSecret.length < 32) throw new Error('JWT_SECRET must contain at least 32 characters.')
 

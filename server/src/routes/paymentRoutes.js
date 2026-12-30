@@ -1,5 +1,6 @@
 import { bank } from '../agents/config.js'
-import { selectPlan,account } from '../agents/supervisor.js'
+import { selectPlan, account, normalizeRef } from '../agents/supervisor.js'
+import { httpError } from '../utils/index.js'
 import { submit,upload } from '../agents/receipts.js'
 import { Router } from 'express'
 import express from 'express'
@@ -47,9 +48,14 @@ router.post('/select-plan',rateLimit(15),async(req,res)=>{
   const plan=await serializable(tx=>selectPlan(tx,req.user.id,req.body?.planId))
   res.json({plan})
 })
-router.post('/bank-transfer',rateLimit(12),async(req,res)=>{
-  const file=upload(req.body?.fileData)
-  const payment=await serializable(tx=>submit(tx,req.user,req.body?.planId||'admission',file,req.body?.reference))
+router.post('/bank-transfer', rateLimit(12), express.json({ limit: '15mb', inflate: false }), async (req, res) => {
+  const { planId = 'admission', fileData, reference } = req.body || {}
+  if (typeof planId !== 'string' || !planId || planId.length > 50) throw httpError(400, 'Choose a valid plan.')
+  if (reference !== undefined && reference !== '' && !normalizeRef(reference)) {
+    throw httpError(400, 'Enter a valid transfer reference or leave it blank.')
+  }
+  const file = upload(fileData)
+  const payment = await serializable(tx => submit(tx, req.user, planId, file, reference))
   res.status(201).json({payment})
 })
 export default router

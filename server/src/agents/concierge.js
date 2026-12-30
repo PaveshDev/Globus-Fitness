@@ -12,8 +12,15 @@ import { cfg, sandbox, recipients, channel, baileys, dialog, recipient } from '.
 import { download, outgoing, send } from './whatsapp.js'
 import { submit } from './receipts.js'
 import { ai } from './provider.js'
+import { hoursReply } from './clubHours.js'
+import { gymAddress, directions } from '../../../client/src/data/clubInfo.js'
 
-export function fallback(text) {
+const asksHours = /\b(?:time|timings?|open(?:ing)?|clos(?:e|es|ed|ing)|hours?|schedule|weekends?|sundays?|saturdays?|wela+wa|arala|wahala|arinne|wahanne|irida|keeyata|kiyata|neram|thirakkum)\b|වෙලාව|වේලා|විවෘත|ඉරිදා|වහන|අරින|நேர|திற|மூட|ஞாயிறு|விடுமுறை/i
+const asksLocation = /\b(?:address|location|directions|maps?|where (?:is|are|can i find) (?:you|the gym|globus)|koheda|enga irukku)\b|ලිපිනය|කොහෙද|முகவரி|எங்கே/i
+const asksNow = /\b(?:now|currently|right this minute|dan|ippa|ippo)\b|දැන්|இப்போ/i
+const asksBank = /\b(?:bank (?:details|account|info)|where (?:can|do|should) i (?:pay|transfer)|how (?:can|do) i pay)\b|බැංකු|வங்கி/i
+
+export function fallback(text, previous) {
   const language = languageOf(text)
   const personal = intent => ({ language, intent, escalate: false })
   if (/^(?:hello|hi|hey|good (?:morning|evening|afternoon)|ayubowan|ආයුබෝවන්|හායි|வணக்கம்|ஹாய்)[!. ]*$/i.test(text)) return personal('greeting')
@@ -32,7 +39,15 @@ export function fallback(text) {
     return { language, intent: 'membership', escalate: false }
   if (/did i pay|payment status|my payment|my slip|did you receive|கட்டண நிலை|ගෙවීමේ තත්ත්වය|ගෙවීම ලැබ|பணம் கிடைத்த|payment eka/i.test(text))
     return { language, intent: 'payment', escalate: false }
-  const intent = /time|open|hours|wela+wa|arala|වෙලාව|திறக்கும்|වේලා|විවෘත|நேர|திற/i.test(text)
+  if (asksBank.test(text)) return personal('bank')
+  if (asksLocation.test(text)) return personal('location')
+  if (previous?.intent === 'hours' && /^(?:(?:and|what about|how about) )?(?:now|tomorrow|today|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|morning|evening|heta|ada|dan|හෙට|අද|දැන්|நாளை|இன்று|இப்போது|\d{1,2}(?::\d\d)? ?[ap]m)[?!. ]*$/i.test(text))
+    return { ...personal('hours'), language: language === 'en' ? previous.language : language }
+  if (previous && /^(?:how much|what amount|how much was it|kiyada|keeyada|எவ்வளவு|කීයද)[?!. ]*$/i.test(text)) {
+    const follow = { history: 'lastPaid', lastPaid: 'lastPaid', payment: 'payment', membership: 'renewal', renewal: 'renewal', plans: 'plans', admission: 'admission' }[previous.intent]
+    if (follow) return { ...personal(follow), language: language === 'en' ? previous.language : language }
+  }
+  const intent = asksHours.test(text)
     ? 'hours'
     : /equipment|weights|cardio|උපකරණ|கருவி/i.test(text)
       ? 'equipment'
@@ -47,7 +62,9 @@ export function reply({ language, intent }, menu = '') {
   const w = wordsFor(language)
   if (intent === 'greeting') return '👋 ' + w.greeting
   if (intent === 'thanks') return w.thanks
-  if (intent === 'hours') return '🕒 *' + w.hours + '*\n\n' + w.daily + ' · 06:00 – 22:00'
+  if (intent === 'hours') return hoursReply(language)
+  if (intent === 'location') return '📍 *' + w.location + '*\n\nGlobus Fitness Club\n' + gymAddress + '\n' + directions
+  if (intent === 'bank') return bankBlock(language) + '\n\n' + w.receipt
   if (intent === 'equipment') return '🏋️ *' + w.equipment + '*\n\n' + w.gear
   if (intent === 'plans' && !menu) return w.help
   if (intent === 'plans' && menu) return '📋 *' + w.menu + '*\n\n' + menu + '\n\n' + w.choose
@@ -137,7 +154,7 @@ export async function incoming(job) {
       sandbox,
       kind: 'context',
       key: { startsWith: scope },
-      created: { gt: new Date(Date.now() - cfg.AI_RETENTION_DAYS * day) },
+      created: { gt: new Date(Math.max(+p.optedAt, Date.now() - cfg.AI_RETENTION_DAYS * day)) },
     },
     orderBy: { created: 'desc' },
     take: cfg.AI_CONTEXT_LIMIT,
@@ -148,7 +165,8 @@ export async function incoming(job) {
     !text.includes('[redacted]') &&
     !/\d|@|password|secret|token|nic|account|https?:|pin\b/i.test(text) &&
     !text.toLowerCase().includes(p.user.name.toLowerCase())
-  const local = fallback(text)
+  const previous = history[0]?.payload
+  const local = fallback(text, previous)
   if (/^(?:ok|👍|🙏)$/iu.test(text) && history[0]?.payload.language)
     local.language = history[0].payload.language
   const followUp = history[0]?.payload.intent === 'plans' &&
@@ -162,14 +180,23 @@ export async function incoming(job) {
   }
   const restricted = /\[redacted\]|\b(?:nic|password|pin|secret|token|friend|someone else|another member|other members?|all customers|all members)\b|\w[’']s (?:membership|plan|payment)|මිතුර|நண்ப/i.test(text)
   const prediction =
-    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks'].includes(local.intent) &&
+    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks', 'hours', 'location', 'bank'].includes(local.intent) &&
     (await ai.converse(
       text,
-      history.reverse().map((h) => h.payload.intent),
+      history.slice().reverse().map(h => h.payload.intent),
+      previous?.language,
     ))
   const answer = prediction || local
   if (local.language !== 'en' || /\b(?:my|when|what|how|please|does|is|are|have|can)\b/i.test(text))
     answer.language = local.language
+  if (answer.intent === 'dayPass') {
+    answer.intent = 'plans'
+    answer.dayOnly = true
+  }
+  if (answer.intent === 'hoursNow') {
+    answer.intent = 'hours'
+    answer.showStatus = true
+  }
   if (restricted || /refund|dispute|fraud|complaint|manager|human|scam|wrong payment/i.test(text)) answer.escalate = true
   if (answer.escalate || ['unknown', 'help'].includes(answer.intent)) {
     await enqueue(db, 1, 'human', key, userId, { reason: 'Customer needs help' })
@@ -182,7 +209,10 @@ export async function incoming(job) {
       type: 'reply',
       intent,
       language: answer.language,
-      dayOnly,
+      dayOnly: dayOnly || Boolean(answer.dayOnly),
+      showStatus: asksNow.test(text) || Boolean(answer.showStatus),
+      extraHours: intent !== 'help' && intent !== 'hours' && asksHours.test(text.replace(/\btime\b/gi, '')),
+      extraLocation: intent !== 'help' && intent !== 'location' && asksLocation.test(text),
       body: personalIntents.includes(intent) || ['plans', 'admission'].includes(intent) ? '' : reply(answer),
     })
   })
@@ -313,6 +343,11 @@ export async function dispatch(job, client = db) {
   if (type === 'reply' && (personalIntents.includes(intent) || intent === 'admission')) {
     if (!job.userId || !member.optedAt || member.stoppedAt) return null
     body = await memberAnswer(client, member, intent, language)
+  }
+  if (type === 'reply' && intent !== 'help') {
+    if (intent === 'hours') body = hoursReply(language, job.payload.showStatus)
+    if (job.payload.extraHours) body += '\n\n' + hoursReply(language, job.payload.showStatus)
+    if (job.payload.extraLocation) body += '\n\n' + reply({ intent: 'location', language })
   }
   const payload = outgoing(
     phone,

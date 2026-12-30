@@ -146,6 +146,9 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       await db.user.update({ where: { id: memberId }, data: { role: 'ADMIN' } })
       const records = await request('/admin/payments')
       assert.equal(records.response.status, 200)
+      assert.equal((await request('/auth/me', { session: '' })).response.status, 401)
+      assert.equal((await request('/admin/members', { session: '' })).response.status, 401)
+      assert.equal((await request('/auth/me', { session: otherCookie })).data.user.id, second.data.user.id)
       assert.ok(records.data.payments.some((payment) => payment.id === order))
       assert.equal((await request('/admin/members', { session: otherCookie })).response.status, 403)
     })
@@ -157,6 +160,19 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       assert.equal(login.response.status, 200)
       cookie = login.response.headers.get('set-cookie').split(';')[0]
       assert.equal((await request('/auth/me')).data.user.id, memberId)
+    })
+    await t.test('oversized forms are rejected and uploads require a signed-in member', async () => {
+      const options = { method: 'POST', session: '', body: { fileData: 'a'.repeat(18000) } }
+      assert.equal((await request('/auth/login', options)).response.status, 413)
+      assert.equal((await request('/payments/bank-transfer', options)).response.status, 401)
+      assert.equal((await request('/payments/bank-transfer', { ...options, session: cookie })).response.status, 403)
+    })
+    await t.test('login throttling normalizes phone numbers and sets a retry interval', async () => {
+      const attempt = phone => request('/auth/login', { method: 'POST', body: { phone, password: '' } })
+      for (let i = 0; i < 10; i++) assert.equal((await attempt('076' + suffix)).response.status, 400)
+      const limited = await attempt('+9476' + suffix)
+      assert.equal(limited.response.status, 429)
+      assert.ok(Number(limited.response.headers.get('retry-after')) > 0)
     })
   } finally {
     Object.assign(env.payhere, originalGateway)
