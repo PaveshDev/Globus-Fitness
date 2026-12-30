@@ -13,6 +13,7 @@ import { download, outgoing, send } from './whatsapp.js'
 import { submit } from './receipts.js'
 import { ai } from './provider.js'
 import { hoursReply } from './clubHours.js'
+import { coachingAllowed, coachingReply, fitnessQuestion } from './fitness.js'
 import { gymAddress, directions } from '../../../client/src/data/clubInfo.js'
 
 const asksHours = /\b(?:time|timings?|open(?:ing)?|clos(?:e|es|ed|ing)|hours?|schedule|weekends?|sundays?|saturdays?|wela+wa|arala|wahala|arinne|wahanne|irida|keeyata|kiyata|neram|thirakkum)\b|වෙලාව|වේලා|විවෘත|ඉරිදා|වහන|අරින|நேர|திற|மூட|ஞாயிறு|விடுமுறை/i
@@ -46,6 +47,7 @@ export function fallback(text, previous) {
     return { language, intent: 'payment', escalate: false }
   if (asksBank.test(text)) return personal('bank')
   if (asksLocation.test(text)) return personal('location')
+  if (fitnessQuestion(text, previous)) return personal('fitness')
   if (previous?.intent === 'hours' && /^(?:(?:and|what about|how about) )?(?:now|tomorrow|today|weekdays?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|morning|evening|heta|ada|dan|හෙට|අද|දැන්|நாளை|இன்று|இப்போது|\d{1,2}(?::\d\d)? ?[ap]m)[?!. ]*$/i.test(text))
     return { ...personal('hours'), language: language === 'en' ? previous.language : language }
   if (previous && /^(?:how much|what amount|how much was it|kiyada|keeyada|எவ்வளவு|කීයද)[?!. ]*$/i.test(text)) {
@@ -172,7 +174,8 @@ export async function incoming(job) {
     !text.includes('[redacted]') &&
     !/\d|@|password|secret|token|nic|account|https?:|pin\b/i.test(text) &&
     !text.toLowerCase().includes(p.user.name.toLowerCase())
-  const previous = history[0]?.payload
+  const previous = history[0]?.payload.intent === 'fitness' && +history[0].created < Date.now() - 30 * 60000
+    ? undefined : history[0]?.payload
   const local = fallback(text, previous)
   if (/^(?:ok|👍|🙏)$/iu.test(text) && history[0]?.payload.language)
     local.language = history[0].payload.language
@@ -180,14 +183,14 @@ export async function incoming(job) {
     /^(?:more |show |more plan )?(?:details?|info|tell me more|compare|விவரங்கள்|விபரம்|විස්තර|wisthara)[.!? ]*$/iu.test(text)
   const dayOnly = /\b(?:day[ -]?pass(?:es)?|(?:daily|day) (?:plans?|rates?|prices?|fees?|payments?|membership|charges?)|per day|one day|single day|walk[ -]?in|dawasakata|dawasak)\b|ஒரு நாள்|தினசரி|දවසකට|දිනක/i.test(text)
   const catalogue = dayOnly || /^[1-4]$/.test(text) || followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly fees?)\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
-  if (catalogue && local.intent !== 'adminContact') {
+  if (catalogue && !['adminContact', 'fitness'].includes(local.intent)) {
     local.intent = 'plans'
     local.escalate = false
     if (followUp && /^wisthara/i.test(text)) local.language = 'singlish'
   }
   const restricted = /\[redacted\]|\b(?:nic|password|pin|secret|token|friend|someone else|another member|other members?|all customers|all members)\b|\w[’']s (?:membership|plan|payment)|මිතුර|நண்ப/i.test(text)
   const prediction =
-    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks', 'hours', 'location', 'bank', 'adminContact'].includes(local.intent) &&
+    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks', 'hours', 'location', 'bank', 'adminContact', 'fitness'].includes(local.intent) &&
     (await ai.converse(
       text,
       history.slice().reverse().map(h => h.payload.intent),
@@ -211,6 +214,20 @@ export async function incoming(job) {
     answer.intent = 'help'
   }
   const { intent } = answer
+  if (intent === 'fitness') {
+    if (previous?.intent === 'fitness' && local.language === 'en' && !prediction &&
+        !/\b(?:my|what|how|please|can|give|need|want)\b/i.test(text)) answer.language = previous.language
+    const coaching = await coachingReply(db, ai, p, text, answer.language, previous)
+    return serializable(async tx => {
+      await enqueue(tx, 1, 'context', key, userId, {
+        intent, language: answer.language, ...(coaching.preferences && { preferences: coaching.preferences }),
+      })
+      await enqueue(tx, 1, 'send', key, userId, {
+        type: 'reply', intent: coaching.generated ? 'fitness' : 'fitnessNotice',
+        language: answer.language, body: coaching.body,
+      })
+    })
+  }
   await serializable(async (tx) => {
     await enqueue(tx, 1, 'context', key, userId, answer)
     await enqueue(tx, 1, 'send', key, userId, {
@@ -246,6 +263,7 @@ export async function dispatch(job, client = db) {
       })
     : job.payload
   if (!member || (member.optedAt && new Date(member.optedAt) > job.created && type !== 'expiry')) return null
+  if (intent === 'fitness' && !await coachingAllowed(client, member)) return null
   if (type === 'test' && (cfg.WHATSAPP_MODE === 'live' || !recipients.includes(member.user?.phone)))
     return null
   const phone = member.user?.phone || member.phone

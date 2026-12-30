@@ -175,6 +175,39 @@ function mock(answer) {
     }),
   }
 }
+test('fitness questions are distinct from club plans, prices and equipment', () => {
+  for (const query of ['diet plan', 'lean bulking tips', 'weight loss tips', 'leg day workout', 'I want to build muscle',
+    'உணவு திட்டம்', 'බර අඩු කරගන්නේ කොහොමද?', 'bara adu karanna', 'How many reps for squats?']) {
+    assert.equal(fallback(query).intent, 'fitness', query)
+  }
+  assert.equal(fallback('Monthly plans?').intent, 'plans')
+  assert.equal(fallback('What cardio equipment is there?').intent, 'equipment')
+})
+test('coaching needs active coverage and verified admission and never accepts account details', async () => {
+  const { coachingAllowed, coachingReply } = await import('../src/agents/fitness.js')
+  const { sandbox } = await import('../src/agents/config.js')
+  const member = { sandbox, userId: 'test', user: { name: 'Test Athlete' }, optedAt: new Date(), expiry: new Date(Date.now() + day) }
+  const client = { payment: { findFirst: async ({ where }) => where.admissionApproval ? { id: 'verified', admissionApproval: {} } : null } }
+  assert.ok(await coachingAllowed(client, member))
+  for (const change of [{ expiry: new Date(0) }, { expiry: null }, { stoppedAt: new Date() }, { phase: 'SUSPICIOUS_REVIEW' }, { sandbox: !sandbox }])
+    assert.equal(await coachingAllowed(client, { ...member, ...change }), false)
+  const model = { coach: async () => assert.fail('private data must stay local') }
+  assert.match((await coachingReply(client, model, member, 'Meal plan for test@example.org', 'en')).body, /private/)
+})
+test('Groq coaching uses the bounded provider and validates structured output', async () => {
+  const result = { kind: 'advice', title: 'Training', tips: ['Warm up', 'Rest between sets'], followUp: '' }
+  const m = mock(result)
+  assert.deepEqual(await m.api.coach('Strength training tips', 'en', { level: 'beginner' }), result)
+  assert.equal(m.calls[0].model, models.text)
+  assert.equal(m.logs[0].tokens, 90)
+  assert.equal(await mock({ kind: 'approve' }).api.coach('A diet plan', 'en', {}), null)
+  const meal = mock({ kind: 'advice', title: 'Simple meals', breakfast: 'Oats', lunch: 'Dhal', dinner: 'Rice and vegetables' })
+  const menu = await meal.api.coach('Diet plan', 'en', { mealPlan: true })
+  assert.match(meal.calls[0].messages[0].content, /budget-friendly in Sri Lanka, even when no budget is mentioned/)
+  assert.match(meal.calls[0].messages[0].content, /dhal, chickpeas/)
+  assert.equal(menu.breakfast, 'Oats')
+  assert.equal(menu.followUp, null)
+})
 test('Groq conversation uses bounded intents and monitored tokens', async () => {
   const m = mock({ intent: 'hours', language: 'si', escalate: false })
   assert.equal((await m.api.converse('open?', Array(50).fill('hours'))).language, 'si')

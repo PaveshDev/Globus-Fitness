@@ -6,6 +6,10 @@ React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL throug
 
 ## Implemented
 
+- Diet plans default to inexpensive Sri Lankan staples and seasonal produce. The concierge suggests substitutions and does not claim to know current market prices.
+
+- WhatsApp fitness coaching requires approved admission and unexpired coverage in the sender’s payment environment. The agent checks access before using Groq and again at delivery. It handles meal plans, training, fat loss and muscle gain in English, Sinhala, Tamil and Singlish. Short follow-ups use recent goal and preference tags. General fitness advice uses the existing Groq limits and privacy settings. The model receives the filtered question and preferences, without account records or payment history.
+
 - Registration saves a name, unique normalized Sri Lankan phone number and salted scrypt password hash. Account IDs remain stable when members verify a new phone number.
 - Run `npm run db:migrate --workspace server` and `npm run prisma:generate` before starting the updated API. Migration `202612300001_member_recovery` preserves legacy NIC values while making the column optional.
 - Member password recovery and phone changes use the Account recovery agent with a connected Baileys worker. Test mode sends only to allowlisted numbers. Codes expire in five minutes, allow five attempts and grant no general account access. Password resets revoke every session. Profile password or phone changes revoke other sessions. Passwords are never included in security notifications.

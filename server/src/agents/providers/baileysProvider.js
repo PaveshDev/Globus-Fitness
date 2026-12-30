@@ -8,6 +8,7 @@ import { seal, unseal } from './baileysSessionStore.js'
 import { serializable } from '../../services/admissionService.js'
 import { enqueue, scope, account } from '../supervisor.js'
 import { recoveryAgent, securityMessage } from '../accountRecovery.js'
+import { coachingAllowed } from '../fitness.js'
 
 export const eligible = (phone) =>
   baileys &&
@@ -158,6 +159,7 @@ export async function sendText(manager, payload, key) {
       user: await tx.user.findUnique({ where: { id: job.userId }, select: { phone: true, role: true } }),
     }
     if (member?.user?.role !== 'MEMBER') throw new Blocked('recipient-changed')
+    if (job.payload.intent === 'fitness' && !await coachingAllowed(tx, member)) throw new Blocked('membership-changed')
     const message = security ? await securityMessage(tx, job, member) : payload
     if (!message || !eligible(message.phone)) throw new Blocked('recipient-ineligible')
     if (message.phone === pn(sock.user?.id)) throw new Blocked('self')

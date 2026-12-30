@@ -235,7 +235,7 @@ export async function processOne() {
           state,
           ...(group ? { delivery: remote } : {}),
           ...(sent ? { remote, delivery: remote ? 'accepted' : 'stale-or-ineligible' } : {}),
-          ...(job.kind === 'incoming' ? { payload: {} } : {}),
+          ...(job.kind === 'incoming' || job.payload.intent === 'fitness' ? { payload: {} } : {}),
         },
       })
       if (saved.count && scheduleWorkout) {

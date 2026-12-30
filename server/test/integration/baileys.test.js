@@ -28,6 +28,7 @@ test(
       BAILEYS_MAX_MESSAGES_PER_MINUTE: '30',
       ENABLE_BACKGROUND_WORKERS: 'false',
       AI_ENABLED: 'false',
+      AI_PRIVACY_REVIEWED: 'true',
       PAYHERE_SANDBOX: 'true',
       BANK_NAME: 'Test bank',
       BANK_ACCOUNT_NAME: 'Test',
@@ -264,6 +265,35 @@ test(
         where: { action: scope + 'attempt' },
         data: { created: new Date(Date.now() - 61000) },
       })
+      const { ai } = await import('../../src/agents/provider.js')
+      const coaching = []
+      t.mock.method(ai, 'coach', async (question, language, preferences) => {
+        coaching.push({ question, language, preferences })
+        return { kind: 'advice', title: 'Meal ideas', breakfast: 'Green gram', lunch: 'Lentils', dinner: 'Quinoa and kale', swap: 'Choose seasonal greens.', followUp: 'Any preferences?' }
+      })
+      assert.match(await ask(unpaid, 'Give me a diet plan'), /payment verification/)
+      assert.equal(coaching.length, 0)
+      assert.match(await ask(phone, 'Give me a lean bulk diet plan for Rs. 600 per day'), /Meal ideas[\s\S]*Budget tip[\s\S]*seasonal greens/)
+      assert.equal(coaching[0].preferences.budgetLkr, 600)
+      assert.match(await ask(phone, 'Make it vegetarian'), /\*Lunch\*\nLentils[\s\S]*rice and local greens/)
+      assert.equal(coaching[1].preferences.goal, 'lean bulk')
+      assert.equal(coaching[1].preferences.food, 'vegetarian')
+      assert.equal(coaching[1].language, 'en')
+      assert.ok(!JSON.stringify(coaching).includes(phone))
+      assert.match(await ask(phone, 'Diet plan for diabetes'), /healthcare professional/)
+      assert.equal(coaching.length, 2)
+      // The payment can be revoked after generation but before the sender runs.
+      const admission = await db.payment.findFirst({ where: { userId: user.id, planId: 'admission', status: 'PAID' } })
+      const queued = await enqueue(db, 1, 'send', 'stale-fitness', user.id, { type: 'reply', intent: 'fitness', body: 'Old coaching' })
+      await db.payment.update({ where: { id: admission.id }, data: { status: 'CHARGEDBACK' } })
+      const sentBefore = sent.length
+      await drain()
+      assert.equal(sent.length, sentBefore)
+      assert.equal((await db.agentJob.findUnique({ where: { key: queued.key } })).state, 'suppressed')
+      assert.match(await ask(phone, 'Bulking tips?'), /payment verification/)
+      assert.equal(coaching.length, 2)
+      await db.payment.update({ where: { id: admission.id }, data: { status: 'PAID' } })
+      await db.agentEvent.updateMany({ where: { action: scope + 'attempt' }, data: { created: new Date(Date.now() - 61000) } })
       assert.match(await ask(unpaid, 'Show recent payments'), /No confirmed payments/)
       assert.match(await ask(unpaid, 'How much do I owe?'), /Pay admission by/)
       assert.match(await ask(phone, 'When is my next payment?'), /Renewal price · LKR 2,500/)
