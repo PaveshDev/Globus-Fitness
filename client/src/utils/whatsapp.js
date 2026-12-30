@@ -5,4 +5,4 @@ export function createWhatsAppUrl(number, message = 'Hi Globus Fitness, I would 
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
 }
 
-export const whatsAppUrl = createWhatsAppUrl('94764904303')
+export const whatsAppUrl = createWhatsAppUrl('94722084942')
