@@ -18,9 +18,9 @@ import { eligible } from './providers/baileysProvider.js'
 import { coachingAllowed, coachingReply, fitnessQuestion } from './fitness.js'
 import { gymAddress, directions } from '../../../client/src/data/clubInfo.js'
 
-const asksHours = /\b(?:time|timings?|open(?:ing)?|clos(?:e|es|ed|ing)|hours?|schedule|weekends?|sundays?|saturdays?|wela+wa|arala|wahala|arinne|wahanne|irida|keeyata|kiyata|neram|thirakkum)\b|වෙලාව|වේලා|විවෘත|ඉරිදා|වහන|අරින|நேர|திற|மூட|ஞாயிறு|விடுமுறை/i
+const asksHours = /\b(?:time|timings?|open(?:ing)?|clos(?:e|es|ed|ing)|hours?|schedule|weekends?|sundays?|saturdays?|wela+wa|arala|wahala|arinne|wahanne|irida|keeyata|kiyata|neram|thirakkum)\b|වෙලාව|වේලා|විවෘත|ඉරිදා|වහන|අරින|நேர|(?:[ஒஓ]|ஜிம[ொோ])(?:ப்)?பன்|கி?ள[ொோ]ஸ்|க்ளோஸ்|திற|மூட|ஞாயிறு|விடுமுறை/i
 const asksLocation = /\b(?:address|location|directions|maps?|where (?:is|are|can i find) (?:you|the gym|globus)|koheda|enga irukku)\b|ලිපිනය|කොහෙද|முகவரி|எங்கே/i
-const asksNow = /\b(?:now|currently|right this minute|dan|ippa|ippo)\b|දැන්|இப்போ/i
+const asksNow = /\b(?:now|currently|right this minute|dan|ippa|ippo)\b|දැන්|இப்ப[ோொ]?|இப்போது/i
 const asksBank = /\b(?:bank (?:details|account|info)|where (?:can|do|should) i (?:pay|transfer)|how (?:can|do) i pay)\b|බැංකු|வங்கி/i
 const adminRole = /\b(?:admin(?:istrator)?|owner|manager|reception|staff|gym team)\b|நிர்வாக|அட்மின்|மேலாளர்|පරිපාලක|ඇඩ්මින්|කළමනාකරු/i
 const contactRequest = /\b(?:contact|call|phone|number|mobile|whatsapp|reach|speak|talk|details|no|num|nombara\w*)\b|தொடர்பு|எண்|நம்பர்|பேச|අංක|දුරකථන|නම්බ|කතා/i

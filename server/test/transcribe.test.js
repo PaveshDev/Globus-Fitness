@@ -55,8 +55,9 @@ test('transcribes up to one minute in the detected language with an anonymous up
   const [url, { body, signal }] = uploads(request)[0].arguments
   assert.match(String(url), /\/audio\/transcriptions$/)
   assert.ok(signal)
-  assert.equal(body.get('file').name, 'note.ogg')
-  assert.equal(body.get('file').size, audio.length)
+  assert.equal(body.get('file').name, 'note.wav')
+  assert.equal(body.get('file').size, 44 + 60 * 32000)
+  assert.equal(body.get('file').type, 'audio/wav')
   assert.equal(body.get('model'), voiceModel)
   assert.equal(body.get('response_format'), 'verbose_json')
   assert.equal(body.has('language'), false)
@@ -91,4 +92,22 @@ test('silence, low confidence, repetition, missing metadata and service errors u
   response = Response.json({}, { status: 429 })
   assert.equal(await transcribe(note()), null)
   assert.equal(uploads(request).length, failures.length + 1)
+})
+test('a short misdetected note uses one budgeted Tamil retry with a better transcript', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async (_, init) => Response.json(
+    init.body.get('language') === 'ta'
+      ? { text: 'கண்டி ஜிம் ஓப்பன் பண்ணுறதா?', language: 'Tamil', segments: [confidence] }
+      : { text: 'Can we give up on the radar?', language: 'English', segments: [{ ...confidence, avg_logprob: -0.97 }] }
+  ))
+  assert.equal(await transcribe(note(), undefined, async () => 'ta'), 'கண்டி ஜிம் ஓப்பன் பண்ணுறதா?')
+  assert.equal(uploads(request).length, 2)
+  assert.equal(uploads(request)[1].arguments[1].body.get('model'), 'whisper-large-v3')
+})
+
+test('accepts an empty final page and a recorder without an end marker', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ text: 'Open?', segments: [confidence] }))
+  const audio = note()
+  audio[audio.lastIndexOf('OggS') + 5] = 0
+  assert.equal(await transcribe(audio), 'Open?')
+  assert.equal(await transcribe(Buffer.concat([audio, page(3, 4, [])])), 'Open?')
 })

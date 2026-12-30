@@ -113,6 +113,8 @@ test('30 days and early renewal retain paid time, calendar months clamp in Colom
 })
 for (const [text, language, intent] of [
   ['When do you open?', 'en', 'hours'],
+  ['கண்டி ஜிம் ஓப்பன் பண்ணுறதா?', 'ta', 'hours'],
+  ['கண்வி, ஜிமோப்பன் பனுரதா.', 'ta', 'hours'],
   ['විවෘත වේලාව', 'si', 'hours'],
   ['சேர்க்கைக் கட்டணம்', 'ta', 'admission'],
   ['fee eka kiyada', 'singlish', 'admission'],
