@@ -10,7 +10,7 @@ import AdmissionReview from '../../components/common/AdmissionReview.jsx'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
 
-const emptyWalkIn = { name: '', phone: '', nic: '', password: '', cashCollected: false, whatsappConsent: false, groupConsent: false }
+const emptyWalkIn = { name: '', phone: '', password: '', cashCollected: false, whatsappConsent: false, groupConsent: false }
 
 export default function AdminDashboard() {
   const [reviewId, setReviewId] = useState(null)
@@ -160,7 +160,6 @@ export default function AdminDashboard() {
                   <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Phone</th>
-                    <th scope="col">NIC</th>
                     <th scope="col">Admission Status</th>
                     <th scope="col">Payment Slip</th>
                     <th scope="col">Registered</th>
@@ -172,7 +171,6 @@ export default function AdminDashboard() {
                     <tr key={member.id}>
                       <td data-label="Name"><strong>{member.name}</strong></td>
                       <td data-label="Phone">+{member.phone}</td>
-                      <td data-label="NIC">{member.nic}</td>
 
                       <td data-label="Admission">
                         {member.admissionStatus === 'APPROVED' ? (
@@ -284,7 +282,7 @@ export default function AdminDashboard() {
                   />
                 </div>
 
-                <div className="field-row">
+                <div>
                   <div className="field-group">
                     <label htmlFor="walkin-phone">Phone Number *</label>
                     <input 
@@ -294,17 +292,6 @@ export default function AdminDashboard() {
                       placeholder="0771234567"
                       value={walkInForm.phone}
                       onChange={(e) => setWalkInForm({ ...walkInForm, phone: e.target.value })}
-                    />
-                  </div>
-                  <div className="field-group">
-                    <label htmlFor="walkin-nic">NIC Number *</label>
-                    <input 
-                      id="walkin-nic" 
-                      type="text" 
-                      required 
-                      placeholder="200012345678"
-                      value={walkInForm.nic}
-                      onChange={(e) => setWalkInForm({ ...walkInForm, nic: e.target.value })}
                     />
                   </div>
                 </div>

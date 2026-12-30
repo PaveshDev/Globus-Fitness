@@ -19,10 +19,15 @@ const asksHours = /\b(?:time|timings?|open(?:ing)?|clos(?:e|es|ed|ing)|hours?|sc
 const asksLocation = /\b(?:address|location|directions|maps?|where (?:is|are|can i find) (?:you|the gym|globus)|koheda|enga irukku)\b|ලිපිනය|කොහෙද|முகவரி|எங்கே/i
 const asksNow = /\b(?:now|currently|right this minute|dan|ippa|ippo)\b|දැන්|இப்போ/i
 const asksBank = /\b(?:bank (?:details|account|info)|where (?:can|do|should) i (?:pay|transfer)|how (?:can|do) i pay)\b|බැංකු|வங்கி/i
+const adminRole = /\b(?:admin(?:istrator)?|owner|manager|reception|staff|gym team)\b|நிர்வாக|அட்மின்|மேலாளர்|පරිපාලක|ඇඩ්මින්|කළමනාකරු/i
+const contactRequest = /\b(?:contact|call|phone|number|mobile|whatsapp|reach|speak|talk|details|no|num|nombara\w*)\b|தொடர்பு|எண்|நம்பர்|பேச|අංක|දුරකථන|නම්බ|කතා/i
+const adminLabels = { en: 'Gym administrator', ta: 'ஜிம் நிர்வாகி', si: 'ජිම් පරිපාලක', singlish: 'Gym admin' }
 
 export function fallback(text, previous) {
   const language = languageOf(text)
   const personal = intent => ({ language, intent, escalate: false })
+  if ((adminRole.test(text) && contactRequest.test(text)) || /^(?:admin|contact (?:details|number)|gym contact number)[?!. ]*$/i.test(text))
+    return personal('adminContact')
   if (/^(?:hello|hi|hey|good (?:morning|evening|afternoon)|ayubowan|ආයුබෝවන්|හායි|வணக்கம்|ஹாய்)[!. ]*$/i.test(text)) return personal('greeting')
   if (/^(?:ok|🙏|👍|thanks|thank you|sthuthi|istuti|ස්තුතියි|ස්තූතියි|நன்றி)[!. 🙏]*$/iu.test(text)) return personal('thanks')
   if (/payment history|my payments\b|recent payments|past payments|ගෙවීම් ඉතිහාස|கட்டண வரலாறு/i.test(text))
@@ -63,6 +68,8 @@ export function reply({ language, intent }, menu = '') {
   if (intent === 'greeting') return '👋 ' + w.greeting
   if (intent === 'thanks') return w.thanks
   if (intent === 'hours') return hoursReply(language)
+  if (intent === 'adminContact') return '📞 *' + (adminLabels[language] || adminLabels.en) +
+    '*\n\n+94 75 472 0246\nWhatsApp · https://wa.me/94754720246'
   if (intent === 'location') return '📍 *' + w.location + '*\n\nGlobus Fitness Club\n' + gymAddress + '\n' + directions
   if (intent === 'bank') return bankBlock(language) + '\n\n' + w.receipt
   if (intent === 'equipment') return '🏋️ *' + w.equipment + '*\n\n' + w.gear
@@ -173,14 +180,14 @@ export async function incoming(job) {
     /^(?:more |show |more plan )?(?:details?|info|tell me more|compare|விவரங்கள்|விபரம்|විස්තර|wisthara)[.!? ]*$/iu.test(text)
   const dayOnly = /\b(?:day[ -]?pass(?:es)?|(?:daily|day) (?:plans?|rates?|prices?|fees?|payments?|membership|charges?)|per day|one day|single day|walk[ -]?in|dawasakata|dawasak)\b|ஒரு நாள்|தினசரி|දවසකට|දිනක/i.test(text)
   const catalogue = dayOnly || /^[1-4]$/.test(text) || followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly fees?)\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
-  if (catalogue) {
+  if (catalogue && local.intent !== 'adminContact') {
     local.intent = 'plans'
     local.escalate = false
     if (followUp && /^wisthara/i.test(text)) local.language = 'singlish'
   }
   const restricted = /\[redacted\]|\b(?:nic|password|pin|secret|token|friend|someone else|another member|other members?|all customers|all members)\b|\w[’']s (?:membership|plan|payment)|මිතුර|நண்ப/i.test(text)
   const prediction =
-    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks', 'hours', 'location', 'bank'].includes(local.intent) &&
+    safe && !catalogue && !restricted && !personalIntents.includes(local.intent) && !['greeting', 'thanks', 'hours', 'location', 'bank', 'adminContact'].includes(local.intent) &&
     (await ai.converse(
       text,
       history.slice().reverse().map(h => h.payload.intent),
@@ -197,7 +204,8 @@ export async function incoming(job) {
     answer.intent = 'hours'
     answer.showStatus = true
   }
-  if (restricted || /refund|dispute|fraud|complaint|manager|human|scam|wrong payment/i.test(text)) answer.escalate = true
+  if (restricted || /refund|dispute|fraud|complaint|scam|wrong payment/i.test(text) ||
+      (answer.intent !== 'adminContact' && /manager|human/i.test(text))) answer.escalate = true
   if (answer.escalate || ['unknown', 'help'].includes(answer.intent)) {
     await enqueue(db, 1, 'human', key, userId, { reason: 'Customer needs help' })
     answer.intent = 'help'

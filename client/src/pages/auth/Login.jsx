@@ -32,8 +32,9 @@ export default function Login() {
           </p>}
           <div className="field-group"><label htmlFor="login-phone">Phone number</label><input id="login-phone" type="tel" autoComplete="username" placeholder="0771234567" required maxLength={25} value={phone} onChange={(event) => setPhone(event.target.value)} /></div>
           <div className="field-group"><label htmlFor="login-password">Password</label><input id="login-password" type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} /></div>
+          <p className="auth-footer"><Link to="/forgot-password">Forgot password?</Link></p>
           {error && <p className="form-status error" role="alert">{error}</p>}
-          <button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+          <button type="submit" className="button button-primary auth-submit" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
           <p className="auth-footer">New to Globus? <Link to="/register">Register now</Link></p>
         </form>
       </div>

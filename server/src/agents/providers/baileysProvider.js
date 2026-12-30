@@ -7,6 +7,7 @@ import { Blocked } from './dialog360Provider.js'
 import { seal, unseal } from './baileysSessionStore.js'
 import { serializable } from '../../services/admissionService.js'
 import { enqueue, scope, account } from '../supervisor.js'
+import { recoveryAgent, securityMessage } from '../accountRecovery.js'
 
 export const eligible = (phone) =>
   baileys &&
@@ -141,20 +142,26 @@ export async function receipts(sock, events) {
   }
 }
 
-export async function sendText(manager, { phone, body }, key) {
-  if (!eligible(phone)) throw new Blocked('recipient-ineligible')
+export async function sendText(manager, payload, key) {
   const sock = await manager.ready()
-  if (phone === pn(sock.user?.id)) throw new Blocked('self')
-  const jid = phone + '@s.whatsapp.net'
-  const reservation = await serializable(async (tx) => {
+  const reserved = await serializable(async (tx) => {
     const job = await tx.agentJob.findUnique({ where: { key } })
     if (!job?.userId || !key.startsWith(scope + 'send:') || job.state !== 'running')
       throw new Blocked('inactive-job')
-    const member = await tx.agentMembership.findUnique({
+    const security = job.agent === recoveryAgent
+    let member = await tx.agentMembership.findUnique({
       where: account(job.userId),
       include: { user: { select: { phone: true, role: true } } },
     })
-    if (!member?.optedAt || member.stoppedAt || member.optedAt > job.created || member.user.phone !== phone || member.user.role !== 'MEMBER')
+    // Legacy accounts can request verification even without a messaging profile.
+    if (!member && security) member = {
+      user: await tx.user.findUnique({ where: { id: job.userId }, select: { phone: true, role: true } }),
+    }
+    if (member?.user?.role !== 'MEMBER') throw new Blocked('recipient-changed')
+    const message = security ? await securityMessage(tx, job, member) : payload
+    if (!message || !eligible(message.phone)) throw new Blocked('recipient-ineligible')
+    if (message.phone === pn(sock.user?.id)) throw new Blocked('self')
+    if (!security && (!member.optedAt || member.stoppedAt || member.optedAt > job.created || member.user.phone !== message.phone))
       throw new Blocked('recipient-changed')
     const action = scope + 'attempt'
     if (await tx.agentEvent.count({ where: { action, subject: key } })) throw new Blocked('duplicate-attempt')
@@ -163,8 +170,11 @@ export async function sendText(manager, { phone, body }, key) {
       cfg.BAILEYS_MAX_MESSAGES_PER_MINUTE
     )
       throw new Blocked('rate-limited')
-    return tx.agentEvent.create({ data: { agent: job.agent, action, subject: key } })
+    const reservation = await tx.agentEvent.create({ data: { agent: job.agent, action, subject: key } })
+    return { reservation, message }
   })
+  const { reservation, message: { phone, body } } = reserved
+  const jid = phone + '@s.whatsapp.net'
   if (!manager.connected()) {
     await serializable((tx) =>
       tx.agentEvent.update({ where: { id: reservation.id }, data: { action: scope + 'aborted' } }),

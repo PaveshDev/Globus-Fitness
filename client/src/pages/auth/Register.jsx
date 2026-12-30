@@ -7,7 +7,6 @@ import { accountPath, useAuth } from '../../context/AuthContext.js'
 const initialForm = {
   name: '',
   phone: '',
-  nic: '',
   password: '',
   confirmPassword: '',
 }
@@ -24,13 +23,6 @@ function validatePhone(value) {
   const digits = normalizePhone(value)
   const isSriLankanNumber = /^[+\d\s()-]{9,25}$/.test(value) && /^(?:0|94)?[1-9]\d{8}$/.test(digits)
   return isSriLankanNumber ? '' : 'Enter a valid WhatsApp number (for example: 0771234567 or +94771234567).'
-}
-
-function validateNic(value) {
-  const nic = value.trim()
-  const isOldFormat = /^\d{9}[VvXx]$/.test(nic)
-  const isNewFormat = /^\d{12}$/.test(nic)
-  return isOldFormat || isNewFormat ? '' : 'NIC must be either 9 digits followed by V/X or 12 digits.'
 }
 
 function validatePassword(value) {
@@ -58,7 +50,6 @@ export default function Register() {
     const fieldErrors = { ...errors }
     if (name === 'name') fieldErrors.name = validateName(value)
     if (name === 'phone') fieldErrors.phone = validatePhone(value)
-    if (name === 'nic') fieldErrors.nic = validateNic(value)
     if (name === 'password') {
       fieldErrors.password = validatePassword(value)
       if (nextForm.confirmPassword && value !== nextForm.confirmPassword) {
@@ -82,7 +73,6 @@ export default function Register() {
     const nextErrors = {
       name: validateName(form.name),
       phone: validatePhone(form.phone),
-      nic: validateNic(form.nic),
       password: validatePassword(form.password),
       confirmPassword: form.confirmPassword && form.confirmPassword === form.password ? '' : 'Please confirm your password correctly.',
     }
@@ -103,7 +93,6 @@ export default function Register() {
       const details = {
         name: form.name,
         phone: form.phone,
-        nic: form.nic,
         password: form.password,
         whatsappConsent: true,
         groupConsent: true,
@@ -112,7 +101,7 @@ export default function Register() {
       setRegistered(true)
       setUser(result.user)
     } catch (error) {
-      const duplicate = error.status === 409 && (error.fields?.phone ? 'phone' : error.fields?.nic ? 'nic' : null)
+      const duplicate = error.status === 409 && (error.fields?.phone ? 'phone' : null)
       if (duplicate) {
         requestAnimationFrame(() => document.getElementById(duplicate)?.focus())
       } else {
@@ -147,17 +136,10 @@ export default function Register() {
             {errors.phone && <small id="phone-error">{errors.phone}</small>}
           </div>
 
-          <div className="field-group">
-            <label htmlFor="nic">NIC number</label>
-            <input id="nic" name="nic" type="text" maxLength={12} required disabled={submitting} value={form.nic} onChange={updateField} placeholder="200123456789" aria-invalid={Boolean(errors.nic)} aria-describedby={errors.nic ? 'nic-error' : 'nic-hint'} />
-            {!errors.nic && <span className="field-hint" id="nic-hint">Older NICs can use the format 123456789V.</span>}
-            {errors.nic && <small id="nic-error">{errors.nic}</small>}
-          </div>
-
           <div className="field-row">
             <div className="field-group">
               <label htmlFor="password">Create password</label>
-              <input id="password" name="password" type="password" autoComplete="new-password" maxLength={128} required disabled={submitting} value={form.password} onChange={updateField} placeholder="Create a password" aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'password-error' : undefined} />
+              <input id="password" name="password" type="password" autoComplete="new-password" maxLength={128} required disabled={submitting} value={form.password} onChange={updateField} placeholder="Create a password" aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? 'password-hint password-error' : 'password-hint'} />
               {errors.password && <small id="password-error">{errors.password}</small>}
             </div>
 
@@ -168,6 +150,7 @@ export default function Register() {
             </div>
           </div>
 
+          <span className="field-hint" id="password-hint">Use at least 8 characters with one uppercase letter, one lowercase letter and one number.</span>
           <p className="field-hint" id="whatsapp-notice">
             By creating an account, you agree to receive WhatsApp reminders, payment confirmations and membership updates.
             After approval, we’ll add you to the club WhatsApp group or send an invite. Other members may see your number.

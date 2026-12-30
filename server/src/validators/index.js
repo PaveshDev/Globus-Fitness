@@ -10,23 +10,30 @@ export function normalizePhone(value) {
   return /^94[1-9]\d{8}$/.test(digits) ? digits : ''
 }
 
+export function validName(name) {
+  return typeof name === 'string' && name.length >= 2 && name.length <= 120 && !unsafeText.test(name) && /\p{L}/u.test(name)
+}
+
+export function validPassword(password) {
+  return typeof password === 'string' && password.length >= 8 && password.length <= 128 &&
+    /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password)
+}
+
 export function registration(body = {}) {
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   const phone = normalizePhone(body.phone)
-  const nic = typeof body.nic === 'string' ? body.nic.trim().toUpperCase() : ''
   const password = typeof body.password === 'string' ? body.password : ''
   const fields = {}
-  if (name.length < 2 || name.length > 120 || unsafeText.test(name) || !/\p{L}/u.test(name)) fields.name = 'Enter a valid name between 2 and 120 characters.'
+  if (!validName(name)) fields.name = 'Enter a valid name between 2 and 120 characters.'
   for (const key of ['whatsappConsent', 'groupConsent']) {
     if (body[key] !== undefined && typeof body[key] !== 'boolean') fields[key] = 'Expected a true or false value.'
   }
   if (!phone) fields.phone = 'Enter a valid Sri Lankan phone number.'
-  if (!/^(?:\d{9}[VX]|\d{12})$/.test(nic)) fields.nic = 'Enter a valid NIC number.'
-  if (password.length < 8 || password.length > 128 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password)) {
+  if (!validPassword(password)) {
     fields.password = 'Use 8–128 characters with uppercase, lowercase, and a number.'
   }
   if (Object.keys(fields).length) throw httpError(400, 'Please check your registration details.', fields)
-  return { name, phone, nic, password }
+  return { name, phone, password }
 }
 
 export function checkoutInput(body = {}) {

@@ -3,6 +3,7 @@ import PublicLayout from '../layouts/PublicLayout.jsx'
 import Home from '../pages/public/Home.jsx'
 import Login from '../pages/auth/Login.jsx'
 import Register from '../pages/auth/Register.jsx'
+import { ForgotPassword, EditProfile } from '../pages/auth/AccountSettings.jsx'
 import ClubIntro from '../components/common/ClubIntro.jsx'
 import { accountPath, useAuth } from '../context/AuthContext.js'
 import MemberLayout from '../layouts/MemberLayout.jsx'
@@ -25,9 +26,11 @@ export default function AppRoutes() {
       <Route element={<PublicLayout />}>
         <Route index element={<Home />} />
         <Route path="login" element={<Login />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
         <Route path="register" element={<Register />} />
         <Route path="member" element={<MemberLayout />}>
           <Route index element={<MemberDashboard />} />
+          <Route path="edit" element={<EditProfile />} />
           <Route path="payments" element={<PaymentHistory />} />
         </Route>
         <Route path="admin" element={<MemberLayout admin />}><Route index element={<AdminDashboard />} /></Route>

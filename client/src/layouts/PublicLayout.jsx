@@ -8,7 +8,7 @@ export default function PublicLayout() {
   const previousPath = useRef(pathname)
 
   useEffect(() => {
-    const titles = { '/admin': 'Admin dashboard | Globus Fitness', '/': 'Globus Fitness | Stronger every day', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness' }
+    const titles = { '/admin': 'Admin dashboard | Globus Fitness', '/': 'Globus Fitness | Stronger every day', '/login': 'Login | Globus Fitness', '/register': 'Register | Globus Fitness', '/forgot-password': 'Reset password | Globus Fitness' }
     document.title = titles[pathname] || (pathname.startsWith('/member') || pathname === '/admin' ? 'My account | Globus Fitness' : 'Page not found | Globus Fitness')
     // The intro can delay mounting the target beyond native fragment navigation.
     const target = document.getElementById(window.location.hash.slice(1))

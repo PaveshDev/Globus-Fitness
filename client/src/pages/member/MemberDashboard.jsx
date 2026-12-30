@@ -99,10 +99,6 @@ export default function MemberDashboard() {
             <dd>+{user.phone}</dd>
           </div>
           <div>
-            <dt>NIC number</dt>
-            <dd>{user.nic}</dd>
-          </div>
-          <div>
             <dt>Registered on</dt>
             <dd>
               {new Date(user.createdAt).toLocaleDateString('en-LK', {
@@ -112,6 +108,7 @@ export default function MemberDashboard() {
             </dd>
           </div>
         </dl>
+        <Link className="button button-outline button-small" to="/member/edit">Edit profile</Link>
       </div>
     </section>
   )

@@ -6,7 +6,9 @@ React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL throug
 
 ## Implemented
 
-- Registration saves name, normalized Sri Lankan phone number, NIC, and a salted scrypt password hash. Phone and NIC are unique. Server validation applies independently of the browser.
+- Registration saves a name, unique normalized Sri Lankan phone number and salted scrypt password hash. Account IDs remain stable when members verify a new phone number.
+- Run `npm run db:migrate --workspace server` and `npm run prisma:generate` before starting the updated API. Migration `202612300001_member_recovery` preserves legacy NIC values while making the column optional.
+- Member password recovery and phone changes use the Account recovery agent with a connected Baileys worker. Test mode sends only to allowlisted numbers. Codes expire in five minutes, allow five attempts and grant no general account access. Password resets revoke every session. Profile password or phone changes revoke other sessions. Passwords are never included in security notifications.
 - Login uses an HttpOnly, SameSite cookie with a one-day signed token and a database session. Logout revokes the session. Production cookies require HTTPS.
 - Members can view their profile and their own payment history. Admission must be paid first; membership checkout stays locked until an admin confirms sending the admission notification on WhatsApp. Admins can view paginated member, admission, and payment records.
 - All 13 original photos in `Image/` are uploaded as actual binary files to Cloudinary. The frontend loads the verified originals directly from Cloudinary using `client/src/data/imageManifest.json`. PostgreSQL keeps asset IDs, public IDs, delivery URLs, filenames, MIME types, SHA-256 checksums, and sizes. Legacy database bytes are cleared only after downloading and verifying the Cloudinary original. The originals are kept for image sync and integration tests. Generated screenshots, build output, and dependency assets are not imported.
@@ -14,7 +16,7 @@ React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL throug
 - PayHere checkout creates a pending order with a server-selected price. Signed notifications verify merchant, amount, currency, and order before updating payment status. Duplicate notifications are idempotent; late callbacks cannot downgrade paid or charged-back records.
 - Payment records retain billing name/email/address/city, amount in integer minor units, currency, description, gateway reference, sandbox flag, status, and timestamps. Raw card details, CVV, passwords, and merchant secrets are never returned or stored in payment records.
 
-PayHere is prepared but **not activated** until merchant credentials and a public callback URL are configured. No account is automatically made an administrator. Recurring billing, refund automation and account recovery are outside this implementation.
+PayHere is prepared but **not activated** until merchant credentials and a public callback URL are configured. No account is automatically made an administrator. Recurring billing and refund automation are outside this implementation.
 
 ## Local development
 

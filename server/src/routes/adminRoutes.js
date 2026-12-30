@@ -40,20 +40,15 @@ router.post('/members/walk-in', async (req, res) => {
   if (typeof cashCollected !== 'boolean') throw httpError(400, 'Confirm the admission payment status.')
   const supplied = req.body.password
   const initial = supplied === undefined || supplied === '' ? randomBytes(16).toString('base64url') + 'Aa1' : supplied
-  const { name, phone, nic, password } = registration({ ...req.body, password: initial })
+  const { name, phone, password } = registration({ ...req.body, password: initial })
 
-  // Check unique phone / nic
-  const existingUser = await db.user.findFirst({
-    where: { OR: [{ phone }, { nic }] }
-  })
-  if (existingUser) {
-    if (existingUser.phone === phone) throw httpError(409, 'A member with this phone number is already registered.')
-    if (existingUser.nic === nic) throw httpError(409, 'A member with this NIC is already registered.')
+  if (await db.user.findUnique({ where: { phone }, select: { id: true } })) {
+    throw httpError(409, 'A member with this phone number is already registered.')
   }
 
   const passwordHash = await hashPassword(password)
   const user = await serializable(async tx => {
-    const created=await tx.user.create({data:{name,phone,nic,passwordHash,role:'MEMBER'},select:userSelect})
+    const created=await tx.user.create({data:{name,phone,passwordHash,role:'MEMBER'},select:userSelect})
     await registered(tx, created, whatsappConsent === true, cashCollected ? req.user.id : null, req.body.groupConsent === true)
     return created
   })
@@ -129,7 +124,6 @@ router.get('/members', async (req, res) => {
       id: m.id,
       name: m.name,
       phone: m.phone,
-      nic: m.nic,
       role: m.role,
       createdAt: m.createdAt,
       admissionStatus,

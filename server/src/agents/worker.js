@@ -1,5 +1,7 @@
 import { scheduleAdmissionReminders, cleanupEnabled } from './admissionReminders.js'
 import { connection } from './providers/baileysConnection.js'
+import { recoveryAgent } from './accountRecovery.js'
+import { sendText } from './providers/baileysProvider.js'
 import { Blocked } from './providers/dialog360Provider.js'
 import { db } from '../config/database.js'
 import { serializable } from '../services/admissionService.js'
@@ -120,6 +122,7 @@ export async function schedule(now = new Date()) {
   if (cleanup && !admissionPaused)
     await sweep(2, now).catch(() => console.error('Unpaid registration cleanup failed. Retrying next minute.'))
   const old = new Date(+now - cfg.AI_RETENTION_DAYS * day)
+  await db.accountChallenge.deleteMany({ where: { expiresAt: { lte: now } } })
   await db.agentJob.updateMany({
     where: {
       sandbox,
@@ -157,6 +160,7 @@ async function run(job) {
     case 'group':
       return onboard(job)
     case 'send':
+      if (job.agent === recoveryAgent) return baileys ? sendText(connection, null, job.key) : null
       return job.payload.type === 'group-invite' ? inviteMember(job) : dispatch(job)
     case 'status': {
       const { remote, status } = job.payload
@@ -187,17 +191,18 @@ export async function processOne() {
   if (baileys && (!connection.connected() || paused.includes(1))) excluded.push('send')
   if (!baileys || !connection.connected()) excluded.push('group')
   if (paused.includes(3) || paused.includes(4)) excluded.push('incoming')
-  const job = await db.agentJob.findFirst({
-    where: {
-      sandbox,
-      agent: { notIn: paused },
-      OR: [{ kind: { notIn: ['incoming', 'send', 'status', 'group'] } }, { key: { startsWith: scope } }],
-      kind: { notIn: excluded },
-      state: { in: ['pending', 'running'] },
-      due: { lte: now },
-    },
-    orderBy: { created: 'asc' },
-  })
+  const ready = {
+    sandbox,
+    agent: { notIn: paused },
+    OR: [{ kind: { notIn: ['incoming', 'send', 'status', 'group'] } }, { key: { startsWith: scope } }],
+    kind: { notIn: excluded },
+    state: { in: ['pending', 'running'] },
+    due: { lte: now },
+  }
+  // Deliver short-lived verification codes before routine reminders.
+  const job = (!paused.includes(recoveryAgent) && !excluded.includes('send') &&
+    await db.agentJob.findFirst({ where: { ...ready, agent: recoveryAgent, kind: 'send' }, orderBy: { created: 'asc' } })) ||
+    await db.agentJob.findFirst({ where: ready, orderBy: { created: 'asc' } })
   if (!job) return false
   const where = { key: job.key, attempts: job.attempts, state: job.state }
   // A lost outbound acknowledgement may mean the provider already sent it. Never replay automatically.

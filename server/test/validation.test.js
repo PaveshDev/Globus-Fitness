@@ -10,9 +10,9 @@ test('Sri Lankan phone formats normalize to one unique account identifier', () =
 })
 
 test('registration enforces identity fields and password policy on the server', () => {
-  const valid = { name: ' Test Member ', phone: '0771234567', nic: '123456789v', password: 'StrongTest123' }
-  assert.deepEqual(registration(valid), { ...valid, name: 'Test Member', phone: '94771234567', nic: '123456789V' })
-  for (const field of ['name', 'phone', 'nic', 'password']) assert.throws(() => registration({ ...valid, [field]: '' }), { status: 400 })
+  const valid = { name: ' Test Member ', phone: '0771234567', password: 'StrongTest123' }
+  assert.deepEqual(registration(valid), { ...valid, name: 'Test Member', phone: '94771234567' })
+  for (const field of ['name', 'phone', 'password']) assert.throws(() => registration({ ...valid, [field]: '' }), { status: 400 })
   assert.throws(() => registration({ ...valid, password: 'a'.repeat(129) }), { status: 400 })
   for (const name of ['<b>Name</b>', 'Test\u0000Name', '1234']) {
     assert.throws(() => registration({ ...valid, name }), { status: 400 })

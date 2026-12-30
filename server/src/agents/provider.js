@@ -8,7 +8,7 @@ import { serializable } from '../services/admissionService.js'
 
 export const intentSchema = z.object({
   language: z.enum(['en', 'si', 'ta', 'singlish']),
-  intent: z.enum(['admission', 'plans', 'dayPass', 'hours', 'hoursNow', 'location', 'bank', 'equipment', ...personalIntents, 'help', 'unknown']),
+  intent: z.enum(['admission', 'plans', 'dayPass', 'hours', 'hoursNow', 'location', 'adminContact', 'bank', 'equipment', ...personalIntents, 'help', 'unknown']),
   escalate: z.boolean(),
 })
 const field = z.string().trim().min(1).max(160).nullable()
@@ -132,6 +132,7 @@ Detect the current language even with typos or mixed scripts. Romanized Tamil is
 Use previousIntents in chronological order for brief follow-ups. Use previousLanguage only when the new language is unclear.
 Choose one verified topic:
 hours for schedules, holidays or days. hoursNow for a visit right now. location for address or directions.
+adminContact for the public gym administrator phone number or how to contact the gym team.
 equipment for training facilities. dayPass for a single visit. plans for price comparisons or monthly options.
 admission for joining and general fees. bank for transfer instructions.
 membership for the sender's plan, dates or days left. registration for join date.

@@ -50,6 +50,7 @@ export default function MemberLayout({ admin = false }) {
             My profile
           </NavLink>
           <NavLink to="/member/payments">Payments</NavLink>
+          <NavLink to="/member/edit">Edit profile</NavLink>
         </nav>}
         {logoutError && (
           <p role="alert" className="form-status error">

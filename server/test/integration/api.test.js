@@ -33,7 +33,7 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
   const users = []
   const originalGateway = { ...env.payhere }
   const suffix = String(randomInt(1000000, 9999999))
-  const member = { name: 'Integration Test Member', phone: `077${suffix}`, nic: `99999${suffix}`, password: 'TestOnlyPassword123' }
+  const member = { name: 'Integration Test Member', phone: `077${suffix}`, password: 'TestOnlyPassword123' }
   let cookie, memberId, order, otherCookie
   async function request(path, { body, session = cookie, method = 'GET', headers = {}, raw } = {}) {
     const response = await fetch(`${base}${path}`, {
@@ -54,7 +54,7 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       assert.equal((await request('/ready')).response.status, 200)
       assert.equal((await request('/payments', { session: '' })).response.status, 401)
       assert.equal((await request('/auth/register', { method: 'POST', body: member, headers: { Origin: 'https://untrusted.example' } })).response.status, 403)
-      assert.equal((await request('/auth/register', { method: 'POST', body: { ...member, nic: 'invalid' } })).response.status, 400)
+      assert.equal((await request('/auth/register', { method: 'POST', body: { ...member, phone: 'invalid' } })).response.status, 400)
       const result = await request('/auth/register', { method: 'POST', body: { ...member, role: 'ADMIN' } })
       assert.equal(result.response.status, 201)
       memberId = result.data.user.id
@@ -68,12 +68,9 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       assert.match(stored.passwordHash, /^scrypt:/)
       assert.notEqual(stored.passwordHash, member.password)
       assert.equal(stored.phone, `9477${suffix}`)
-      const duplicatePhone = await request('/auth/register', { method: 'POST', body: { ...member, phone: `+9477${suffix}`, nic: `88888${suffix}` } })
+      const duplicatePhone = await request('/auth/register', { method: 'POST', body: { ...member, phone: `+9477${suffix}` } })
       assert.equal(duplicatePhone.response.status, 409)
       assert.deepEqual(duplicatePhone.data.fields, { phone: 'This phone number is already registered.' })
-      const duplicateNic = await request('/auth/register', { method: 'POST', body: { ...member, phone: `076${suffix}` } })
-      assert.equal(duplicateNic.response.status, 409)
-      assert.deepEqual(duplicateNic.data.fields, { nic: 'This NIC is already registered.' })
       assert.equal((await request('/admin/members')).response.status, 403)
     })
     await t.test('original files exist in Cloudinary and legacy routes redirect to verified cloud images', async () => {
@@ -137,7 +134,7 @@ test('Neon API integration with disposable accounts and simulated gateway notifi
       assert.equal((await db.payment.findUnique({ where: { id: order } })).status, 'CHARGEDBACK')
     })
     await t.test('member payment isolation and administrator-only records', async () => {
-      const second = await request('/auth/register', { method: 'POST', body: { ...member, name: 'Second Integration Member', phone: `078${suffix}`, nic: `99998${suffix}` } })
+      const second = await request('/auth/register', { method: 'POST', body: { ...member, name: 'Second Integration Member', phone: `078${suffix}` } })
       assert.equal(second.response.status, 201)
       users.push(second.data.user.id)
       otherCookie = second.response.headers.get('set-cookie').split(';')[0]

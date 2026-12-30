@@ -141,6 +141,13 @@ test('language and recent context resolve short follow-ups without guessing priv
   assert.equal(fallback('How much?', { language: 'en', intent: 'membership' }).intent, 'renewal')
   assert.match(reply(fallback('Where is the gym?')), /Akkaraipattu/)
 })
+test('public admin contact is available in all supported chat languages', () => {
+  for (const question of ['Can I have the admin contact details?', 'Manager phone number?', 'Admin ge number eka?', 'நிர்வாகியின் தொடர்பு எண்?', 'ඇඩ්මින් අංකය']) {
+    const answer = fallback(question)
+    assert.equal(answer.intent, 'adminContact')
+    assert.match(reply(answer), /\+94 75 472 0246\nWhatsApp · https:\/\/wa.me\/94754720246/)
+  }
+})
 function mock(answer) {
   const calls = [],
     logs = []
