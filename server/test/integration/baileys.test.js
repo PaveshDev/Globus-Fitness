@@ -77,6 +77,9 @@ test(
     assert.equal(await checkGroupAccess(probe), 'admin-required')
     self.admin = 'admin'
     assert.equal(await checkGroupAccess(probe), 'can-add')
+    const denied = async () => { throw Object.assign(Error('Access denied'), { output: { statusCode: 403 } }) }
+    assert.equal(await checkGroupAccess({ ...probe, groupMetadata: denied }), 'metadata-403')
+    assert.equal(await checkGroupAccess({ ...probe, groupGetInviteInfo: denied }), 'invite-403')
     assert.equal(adds.length, 0)
     assert.equal(sent.length, 0)
     let online = false

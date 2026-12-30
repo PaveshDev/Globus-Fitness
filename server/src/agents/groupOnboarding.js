@@ -16,9 +16,17 @@ export const groupConfigured = () => baileys && Boolean(inviteCode())
 export async function checkGroupAccess(sock) {
   const code = inviteCode()
   if (!code) return 'missing-link'
-  const { id } = await sock.groupGetInviteInfo(code)
-  if (!id?.endsWith('@g.us')) return 'invalid-link'
-  const group = await sock.groupMetadata(id)
+  let group
+  let stage = 'invite'
+  try {
+    const { id } = await sock.groupGetInviteInfo(code)
+    if (!id?.endsWith('@g.us')) return 'invalid-link'
+    stage = 'metadata'
+    group = await sock.groupMetadata(id)
+  } catch (error) {
+    const status = error?.output?.statusCode
+    return stage + '-' + (Number.isInteger(status) ? status : 'unavailable')
+  }
   const phone = pn(sock.user?.id)
   const self = group.participants.find(p =>
     (phone && [pn(p.phoneNumber), pn(p.id)].includes(phone)) ||

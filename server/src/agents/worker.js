@@ -287,19 +287,23 @@ export function startWorker() {
   let stopped = false,
     last = 0,
     timer
-  let checked = false
+  let checks = 0, nextCheck = 0
   async function tick() {
     try {
       if (Date.now() - last >= 60000) {
         await schedule()
         last = Date.now()
-        if (!checked && baileys && connection.connected() &&
-            !await db.agentControl.count({ where: { paused: true, agent: { in: [0, 7] } } })) {
-          checked = true
-          connection.ready().then(checkGroupAccess).catch(() => 'unavailable')
-            .then(result => audit(db, 7, 'group.access.' + result))
-            .catch(() => console.warn('Could not record WhatsApp group access check'))
-        }
+      }
+      if (checks < 3 && Date.now() >= nextCheck && baileys && connection.connected() &&
+          !await db.agentControl.count({ where: { paused: true, agent: { in: [0, 7] } } })) {
+        checks++
+        nextCheck = Date.now() + 60000
+        connection.ready().then(checkGroupAccess).catch(() => 'session-unavailable')
+          .then(result => {
+            if (['can-add', 'admin-required', 'missing-link'].includes(result)) checks = 3
+            return audit(db, 7, 'group.access.' + result)
+          })
+          .catch(() => console.warn('Could not record WhatsApp group access check'))
       }
       for (let i = 0; !stopped && i < 20; i++) if (!(await processOne())) break
     } catch {
