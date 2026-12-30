@@ -22,7 +22,7 @@ function page(sequence, flags, packets, samples = 0) {
   return Buffer.concat([header, Buffer.from(packets.map(p => p.length)), ...packets])
 }
 
-function note(count = 50, end = count * 960) {
+function note(count = 50, end = count * 960, packet = Buffer.from([0xf8, 1, 2, 3, 4])) {
   const head = Buffer.alloc(19)
   head.write('OpusHead')
   head[8] = head[9] = 1
@@ -30,7 +30,7 @@ function note(count = 50, end = count * 960) {
   for (let i = 0; i < count; i += 50) {
     const n = Math.min(50, count - i)
     const final = i + n === count
-    const packets = Array(n).fill(Buffer.from([0xf8, 0xff, 0xfe]))
+    const packets = Array(n).fill(packet)
     pages.push(page(pages.length, final ? 4 : 0, packets, final ? end : (i + n) * 960))
   }
   return Buffer.concat(pages)
@@ -39,6 +39,12 @@ function note(count = 50, end = count * 960) {
 const confidence = { no_speech_prob: 0.02, avg_logprob: -0.2, compression_ratio: 1.1 }
 // The SDK may also probe the runtime Response constructor through fetch('data:,').
 const uploads = request => request.mock.calls.filter(call => String(call.arguments[0]) !== 'data:,')
+
+test('a three-second silent Opus note is discarded before Whisper can invent speech', async t => {
+  const request = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected request') })
+  assert.equal(await transcribe(note(150, 144000, Buffer.from([0xf8, 0xff, 0xfe]))), null)
+  assert.equal(request.mock.callCount(), 0)
+})
 
 test('transcribes up to one minute in the detected language with an anonymous upload', async t => {
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json({

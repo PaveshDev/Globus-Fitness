@@ -20,7 +20,7 @@ function packetSamples(packet) {
 function validNote(audio) {
   if (!Buffer.isBuffer(audio) || audio.length > maxVoiceBytes || audio.length < 47) return false
   const serial = audio.readUInt32LE(14)
-  let offset = 0, sequence = 0, packets = 0, skip = 0, samples = 0, last = 0
+  let offset = 0, sequence = 0, packets = 0, skip = 0, samples = 0, last = 0, active = 0
   while (offset + 27 <= audio.length) {
     const page = audio.subarray(offset)
     const flags = page[5]
@@ -47,6 +47,9 @@ function validNote(audio) {
         last = packetSamples(packet)
         if (!last || last > 5760) return false
         samples += last
+        // Whisper can confidently invent words on digital silence. Require
+        // at least 100 ms beyond tiny DTX and three-byte silent Opus frames.
+        if (packet.length > 3) active += last
         if (samples - skip - last > maxVoiceSeconds * 48000) return false
       }
       start = cursor
@@ -57,7 +60,7 @@ function validNote(audio) {
     if (flags === 4) {
       // RFC 7845 §4.5 permits trimming padding from the last packet.
       const end = Number(page.readBigUInt64LE(6))
-      return offset === audio.length && end > skip && end <= samples &&
+      return active >= 4800 && offset === audio.length && end > skip && end <= samples &&
         end >= samples - last && end - skip <= maxVoiceSeconds * 48000
     }
   }
