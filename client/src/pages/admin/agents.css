@@ -221,9 +221,21 @@
   letter-spacing: 0.12em;
   color: var(--club-gold);
 }
-.wa-dialog img {
-  width: min(100%, 290px);
+.wa-dialog .wa-challenge[data-method='connect'] {
+  width: min(100%, 310px, 46dvh);
+  aspect-ratio: 1;
+  margin: 16px auto 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wa-dialog .wa-challenge img {
+  width: 100%;
   height: auto;
+}
+.wa-dialog .wa-countdown {
+  min-height: 1.5em;
+  text-align: center;
+  color: var(--club-gold);
+  font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: no-preference) {
   .wa-dialog[open] {

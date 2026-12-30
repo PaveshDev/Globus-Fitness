@@ -111,8 +111,9 @@ function fake() {
   }
   const manager = createManager({
     claim: async () => store,
-    factory: () => {
+    factory: (options) => {
       const sock = {
+        options,
         ev: new EventEmitter(),
         user: { id: jid, name: 'Mock' },
         requestPairingCode: async () => 'SYNTHETIC',
@@ -133,6 +134,17 @@ test('QR visible only to initiator, cancellation disposes listeners, pairing cle
   sockets[0].ev.emit('connection.update', { qr: 'synthetic' })
   for (let i = 0; i < 100 && !manager.status('admin').qr; i++) await wait(10)
   assert.ok(manager.status('admin').qr?.startsWith('data:image/png'))
+  assert.equal(sockets[0].options.qrTimeout, undefined)
+  const first = manager.status('admin')
+  assert.ok(first.remainingMs > 55000 && first.remainingMs <= 60000)
+  assert.equal((await manager.action('connect', 'admin')).expires, first.expires)
+  sockets[0].ev.emit('connection.update', { qr: 'synthetic,new-secret' })
+  for (let i = 0; i < 100 && manager.status('admin').qr === first.qr; i++) await wait(10)
+  assert.notEqual(manager.status('admin').qr, first.qr)
+  assert.equal(manager.status('admin').expires, first.expires)
+  sockets[0].ev.emit('connection.update', { qr: 'next,secret' })
+  for (let i = 0; i < 100 && manager.status('admin').expires === first.expires; i++) await wait(10)
+  assert.ok(manager.status('admin').remainingMs <= 20000)
   assert.equal(manager.status('other').qr, undefined)
   await manager.action('cancel', 'admin')
   assert.equal(sockets[0].ev.listenerCount('connection.update'), 0)

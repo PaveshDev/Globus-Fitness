@@ -61,7 +61,7 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
     last,
     attempts: retryCount,
     ...(admin && challenge?.admin === admin && challenge.expires > Date.now()
-      ? { qr: challenge.qr, code: challenge.code, expires: challenge.expires }
+      ? { qr: challenge.qr, code: challenge.code, expires: challenge.expires, remainingMs: challenge.expires - Date.now() }
       : {}),
   })
   async function close(reason, restore = false, forget = false, logout = false) {
@@ -161,7 +161,7 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
         auth: store.state,
         logger: silent,
         browser: Browsers.ubuntu('Chrome'),
-        qrTimeout: 20000,
+        // Use Baileys' native 60s first QR and 20s renewal windows.
         connectTimeoutMs: cfg.BAILEYS_CONNECTION_TIMEOUT_MS,
         defaultQueryTimeoutMs: cfg.BAILEYS_MESSAGE_TIMEOUT_MS,
         markOnlineOnConnect: false,
@@ -204,12 +204,13 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
       }
     }, 15000)
     current.pulse.unref()
+    current.deadline = Date.now() + (pair ? 120000 : cfg.BAILEYS_CONNECTION_TIMEOUT_MS + 5000)
     current.expiry = setTimeout(
       () =>
         serial(
           () => current === active && (pending ? close('timed-out', false, true) : disconnected(current, 408)),
         ).catch(fail),
-      pair ? 120000 : cfg.BAILEYS_CONNECTION_TIMEOUT_MS + 5000,
+      current.deadline - Date.now(),
     )
     current.expiry.unref()
     on('creds.update', (update) => store.saveCreds(update))
@@ -234,6 +235,7 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
         }
         if (!event.qr) return
         if (!pair) return close('pairing-required')
+        if (!pending) return
         state = 'pairing'
         if (pair.phone) {
           if (current.requested) return
@@ -247,8 +249,14 @@ export function createManager({ factory = makeWASocket, claim = acquire } = {}) 
           )
           current.expiry.unref()
         } else {
-          const qr = await QRCode.toDataURL(event.qr, { margin: 3, width: 320 })
-          challenge = { admin: pair.admin, qr, expires: Date.now() + 20000 }
+          // A registration refresh may replace the secret without extending the reference.
+          const ref = event.qr.split(',', 1)[0]
+          if (current.qrRef !== ref) {
+            current.qrExpires = Math.min(current.deadline, Date.now() + (current.qrRef ? 20000 : 60000))
+            current.qrRef = ref
+          }
+          const qr = await QRCode.toDataURL(event.qr, { margin: 4, width: 384 })
+          challenge = { admin: pair.admin, qr, expires: current.qrExpires }
         }
       }),
     )

@@ -7,6 +7,16 @@ const time = (value) =>
   value ? new Date(value).toLocaleString('en-LK', { timeZone: 'Asia/Colombo' }) : 'No connection recorded'
 const safeStatus = ({ state, name, phone, last, attempts }) => ({ state, name, phone, last, attempts })
 
+function PairingTimer({ deadline, qr }) {
+  const remaining = () => Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+  const [seconds, setSeconds] = useState(remaining)
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 250)
+    return () => clearInterval(timer)
+  }, [deadline])
+  return <span role="timer">{qr ? 'QR refreshes' : 'Code expires'} in {seconds}s</span>
+}
+
 export default function ConnectionManager({ info, compact = false }) {
   const modal = useRef(null)
   const pairing = useRef(false)
@@ -38,7 +48,14 @@ export default function ConnectionManager({ info, compact = false }) {
       pairing.current = false
       setChallenge(null)
       modal.current?.close()
-    } else setChallenge(data)
+    } else if (data.state !== 'pairing' || !(data.qr || data.code)) {
+      setChallenge(null)
+    } else {
+      // Keep one local deadline per code, even when the device clock differs from the server.
+      const deadline = data.remainingMs == null ? data.expires : Date.now() + data.remainingMs
+      setChallenge(old => old?.expires === data.expires && old?.qr === data.qr && old?.code === data.code
+        ? old : { ...data, deadline })
+    }
   }
   useEffect(() => {
     let disposed = false
@@ -46,11 +63,15 @@ export default function ConnectionManager({ info, compact = false }) {
     async function poll() {
       const id = sequence.current
       try {
-        const result = await api(path, { cache: 'no-store' })
+        const result = await api(path, { cache: 'no-store', background: pairing.current })
         if (!disposed && id === sequence.current) update(result)
-      } catch {
+      } catch (err) {
         if (!disposed && id === sequence.current) {
-          setChallenge(null)
+          if (err.status === 401 || err.status === 403) {
+            setChallenge(null)
+            pairing.current = false
+            modal.current?.close()
+          }
           setError('Unable to refresh WhatsApp status.')
         }
       }
@@ -63,8 +84,8 @@ export default function ConnectionManager({ info, compact = false }) {
     }
   }, [busy, disabled])
   useEffect(() => {
-    if (!challenge?.expires) return
-    const timer = setTimeout(() => setChallenge(null), Math.max(0, challenge.expires - Date.now()))
+    if (!challenge?.deadline) return
+    const timer = setTimeout(() => setChallenge(null), Math.max(0, challenge.deadline - Date.now()))
     return () => clearTimeout(timer)
   }, [challenge])
   // Only an explicit cancellation should interrupt a phone being linked.
@@ -208,7 +229,7 @@ export default function ConnectionManager({ info, compact = false }) {
             ? 'Choose Link with phone number instead and enter this code.'
             : 'Scan the QR code below.'}
         </p>
-        <div className="wa-challenge" role="status">
+        <div className="wa-challenge" data-method={method} role="status">
           {challenge?.qr ? (
             <img src={challenge.qr} alt="Temporary WhatsApp linking QR code" />
           ) : challenge?.code ? (
@@ -216,6 +237,9 @@ export default function ConnectionManager({ info, compact = false }) {
           ) : (
             <span>Waiting for WhatsApp…</span>
           )}
+        </div>
+        <div className="wa-countdown">
+          {challenge && <PairingTimer key={challenge.deadline} deadline={challenge.deadline} qr={!!challenge.qr} />}
         </div>
         <p>Keep this screen private. Linking gives the server access to this account.</p>
         <button className="button button-outline button-small" onClick={() => act('cancel')}>Cancel linking</button>
