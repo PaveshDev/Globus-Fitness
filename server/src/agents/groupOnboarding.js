@@ -12,6 +12,21 @@ function inviteCode() {
 
 export const groupConfigured = () => baileys && Boolean(inviteCode())
 
+// Check the linked account's access without recording the group ID or its roster.
+export async function checkGroupAccess(sock) {
+  const code = inviteCode()
+  if (!code) return 'missing-link'
+  const { id } = await sock.groupGetInviteInfo(code)
+  if (!id?.endsWith('@g.us')) return 'invalid-link'
+  const group = await sock.groupMetadata(id)
+  const phone = pn(sock.user?.id)
+  const self = group.participants.find(p =>
+    (phone && [pn(p.phoneNumber), pn(p.id)].includes(phone)) ||
+    (sock.user?.lid && p.id === sock.user.lid.replace(/:\d+@/, '@')))
+  if (!self) return 'account-unconfirmed'
+  return self.admin || group.memberAddMode ? 'can-add' : 'admin-required'
+}
+
 async function recipient(job) {
   if (!baileys || !job.userId || job.agent !== 7 || !job.key.startsWith(scope)) return
   await guard(db, 7)

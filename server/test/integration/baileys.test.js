@@ -68,6 +68,17 @@ test(
         return { key: { id: 'out' + sent.length } }
       },
     }
+    const { checkGroupAccess } = await import('../../src/agents/groupOnboarding.js')
+    const self = { id: '123@lid', phoneNumber: phone + '@s.whatsapp.net' }
+    const probe = {
+      ...sock, user: { id: phone + ':1@s.whatsapp.net' },
+      groupMetadata: async () => ({ participants: [self] }),
+    }
+    assert.equal(await checkGroupAccess(probe), 'admin-required')
+    self.admin = 'admin'
+    assert.equal(await checkGroupAccess(probe), 'can-add')
+    assert.equal(adds.length, 0)
+    assert.equal(sent.length, 0)
     let online = false
     t.mock.method(connection, 'connected', () => online)
     t.mock.method(connection, 'ready', async () => sock)

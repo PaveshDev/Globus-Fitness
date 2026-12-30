@@ -6,7 +6,7 @@ import { serializable } from '../services/admissionService.js'
 import { account, audit, dateText, day, enqueue, notify, period, guard, scope } from './supervisor.js'
 import { cfg, sandbox, baileys } from './config.js'
 import { dispatch, incoming } from './concierge.js'
-import { onboard, inviteMember } from './groupOnboarding.js'
+import { onboard, inviteMember, checkGroupAccess } from './groupOnboarding.js'
 import { extract } from './receipts.js'
 
 export const localDay = (date) => Math.floor((+date + 19800000) / day)
@@ -287,11 +287,19 @@ export function startWorker() {
   let stopped = false,
     last = 0,
     timer
+  let checked = false
   async function tick() {
     try {
       if (Date.now() - last >= 60000) {
         await schedule()
         last = Date.now()
+        if (!checked && baileys && connection.connected() &&
+            !await db.agentControl.count({ where: { paused: true, agent: { in: [0, 7] } } })) {
+          checked = true
+          connection.ready().then(checkGroupAccess).catch(() => 'unavailable')
+            .then(result => audit(db, 7, 'group.access.' + result))
+            .catch(() => console.warn('Could not record WhatsApp group access check'))
+        }
       }
       for (let i = 0; !stopped && i < 20; i++) if (!(await processOne())) break
     } catch {
