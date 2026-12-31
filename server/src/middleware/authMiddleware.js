@@ -18,6 +18,7 @@ export async function requireAuth(req, _res, next) {
   if (!session || session.userId !== payload.sub || session.expiresAt <= new Date()) throw httpError(401, 'Your session has expired. Please log in again.')
   req.user = session.user
   req.sessionId = session.id
+  req.firstLogin = payload.firstLogin === true
   next()
 }
 

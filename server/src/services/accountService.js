@@ -108,8 +108,21 @@ async function invalidate(tx, userId, keepSession) {
   await tx.session.deleteMany({ where: { userId, ...(keepSession && { id: { not: keepSession } }) } })
 }
 
+export async function canSetFirstPassword(tx, req) {
+  if (!req.firstLogin || req.user.role !== 'MEMBER') return false
+  return !!await tx.accountChallenge.findFirst({
+    where: {
+      userId: req.user.id, phone: req.user.phone, sessionId: req.sessionId,
+      purpose: 'walk-in-setup', expiresAt: { gt: new Date() },
+    },
+    select: { id: true },
+  })
+}
+
 export async function changePassword(req, recovery) {
   const { password, currentPassword, requestId, token } = req.body || {}
+  if (typeof password === 'string' && /^GF-[A-Za-z0-9_-]{16}$/.test(password))
+    throw httpError(400, 'Choose a new password instead of your WhatsApp code.')
   if (!validPassword(password)) throw httpError(400, 'Use 8–128 characters with uppercase, lowercase and a number.')
   await serializable(async tx => {
     let user
@@ -123,7 +136,12 @@ export async function changePassword(req, recovery) {
       user = row.user
     } else {
       user = await currentMember(tx, req)
-      await checkPassword(user, currentPassword)
+      if (req.body.firstLogin === true) {
+        if (!await canSetFirstPassword(tx, req))
+          throw httpError(400, 'Password setup has expired. Use Forgot password to get a fresh WhatsApp code.')
+      } else {
+        await checkPassword(user, currentPassword)
+      }
     }
     const passwordHash = await hashPassword(password)
     await tx.user.update({ where: { id: user.id, role: 'MEMBER' }, data: { passwordHash } })

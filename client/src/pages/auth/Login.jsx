@@ -21,7 +21,7 @@ export default function Login() {
     } catch (error) { setError(error.message) }
     finally { setBusy(false) }
   }
-  if (user) return <Navigate to={accountPath(user)} replace />
+  if (user) return <Navigate to={user.firstLogin ? '/member/edit' : accountPath(user)} replace />
   return (
     <section className="container auth-page">
       <div className="auth-shell">

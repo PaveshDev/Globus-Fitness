@@ -409,7 +409,7 @@ export async function dispatch(job, client = db) {
       message = '*Welcome to Globus Fitness Club!*\n\n' + message +
         '\n\n*Your first login*\n' + env.clientOrigin.replace(/\/$/, '') + '/login' +
         '\nPhone: +' + phone + '\nOne-time password: ' + deskPassword(row) +
-        '\nUse once before ' + until + ' Sri Lanka time. Keep it private. After that, use the password set at registration or Forgot password.'
+        '\nUse once before ' + until + ' Sri Lanka time. Keep it private. After signing in, set your own password within 15 minutes. If you miss this step, use Forgot password.'
     }
   }
   const payload = outgoing(

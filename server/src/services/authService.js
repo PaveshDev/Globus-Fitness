@@ -19,16 +19,23 @@ async function startSession(user, res, passwordHash, firstLogin) {
       where: { id: user.id, phone: user.phone, passwordHash, role: user.role }, select: { id: true },
     })
     if (!current) throw httpError(401, 'Account details changed. Please log in again.')
-    if (user.role === 'MEMBER') {
-      const removed = await tx.accountChallenge.deleteMany({ where: {
-        userId: user.id, purpose: 'walk-in',
-        ...(firstLogin && { id: firstLogin.id, phone: user.phone, expiresAt: { gt: new Date() } }),
-      } })
-      if (firstLogin && removed.count !== 1) throw httpError(401, 'Use your permanent password or reset it.')
+    const created = await tx.session.create({ data: { userId: user.id, expiresAt } })
+    if (firstLogin) {
+      // Consume the login credential and bind password setup to this session only.
+      const grant = await tx.accountChallenge.updateMany({
+        where: {
+          id: firstLogin.id, userId: user.id, phone: user.phone, purpose: 'walk-in',
+          expiresAt: { gt: new Date() },
+        },
+        data: { purpose: 'walk-in-setup', sessionId: created.id, expiresAt: new Date(Date.now() + 15 * 60_000) },
+      })
+      if (grant.count !== 1) throw httpError(401, 'Use your permanent password or reset it.')
+    } else if (user.role === 'MEMBER') {
+      await tx.accountChallenge.deleteMany({ where: { userId: user.id, purpose: 'walk-in' } })
     }
-    return tx.session.create({ data: { userId: user.id, expiresAt } })
+    return created
   })
-  const token = jwt.sign({}, env.jwtSecret, {
+  const token = jwt.sign(firstLogin ? { firstLogin: true } : {}, env.jwtSecret, {
     subject: user.id, jwtid: session.id, expiresIn: '1d', algorithm: 'HS256', issuer: 'globus-fitness', audience: 'globus-members',
   })
   res.cookie(cookieName, token, { ...cookieOptions, expires: expiresAt })
@@ -69,6 +76,8 @@ export async function login(body, res) {
   }
   if (!user || (!matches && !firstLogin)) throw httpError(401, 'Phone number or password is incorrect.')
   await startSession(user, res, user.passwordHash, firstLogin)
-  return Object.fromEntries(Object.keys(userSelect).map((key) => [key, user[key]]))
+  const profile = Object.fromEntries(Object.keys(userSelect).map((key) => [key, user[key]]))
+  if (firstLogin) profile.firstLogin = true
+  return profile
 }
 

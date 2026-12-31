@@ -25,6 +25,7 @@ function AccountForm({ mode }) {
   const [delivery, setDelivery] = useState('pending')
   const [offline, setOffline] = useState(false)
   const recovery = mode === 'recovery'
+  const firstLogin = mode === 'password' && user?.firstLogin === true
   const path = recovery ? '/auth/recovery' : '/auth/profile/' + mode
   const post = (suffix, body) => api(path + suffix, { method: 'POST', body })
 
@@ -92,7 +93,12 @@ function AccountForm({ mode }) {
         setUser(result.user)
       } else {
         if (fields.password !== fields.confirmPassword) throw Error('Passwords do not match.')
-        await post(recovery ? '/reset' : '', { ...request, password: fields.password, currentPassword: fields.currentPassword })
+        await post(recovery ? '/reset' : '', {
+          ...request, password: fields.password,
+          ...(firstLogin ? { firstLogin: true } : { currentPassword: fields.currentPassword }),
+        })
+        if (firstLogin) setUser({ ...user, firstLogin: false })
+        if (recovery && user) setUser(null)
       }
       setRequest({})
       setStep('done')
@@ -118,7 +124,8 @@ function AccountForm({ mode }) {
       {step === 'phone' && <p>Current number · +{user.phone}</p>}
       <Field name="phone" label={recovery ? 'Registered WhatsApp number' : 'New WhatsApp number'} type="tel" autoComplete="tel" maxLength={25} placeholder="0771234567" />
     </>}
-    {(step === 'phone' || step === 'password') && <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" maxLength={128} />}
+    {firstLogin && <p>Your WhatsApp login is verified. Choose your own password within 15 minutes of signing in. You don’t need to enter the code again.</p>}
+    {(step === 'phone' || (step === 'password' && !firstLogin)) && <Field name="currentPassword" label="Current password" type="password" autoComplete="current-password" maxLength={128} />}
     {step === 'code' && <>
       <p role="status">{{
         pending: 'Request received. Waiting for WhatsApp to send your code.',
@@ -138,11 +145,14 @@ function AccountForm({ mode }) {
     {error && <p className="form-status error" role="alert">{error}</p>}
     {offline && import.meta.env.DEV && <p className="auth-footer"><a href="https://globus-fitness.vercel.app/forgot-password">Reset on the live website</a></p>}
     <button type="submit" disabled={busy || coolingDown} className="button button-primary auth-submit">
-      {busy ? 'Please wait…' : coolingDown ? 'Request a code in ' + remaining + 's' : actions[step]}
+      {busy ? 'Please wait…' : coolingDown ? 'Request a code in ' + remaining + 's' : firstLogin ? 'Set password' : actions[step]}
     </button>
     {(step === 'code' || step === 'reset') && <button className="account-restart" type="button" disabled={busy} onClick={restart}>
       {step === 'reset' ? 'Start again' : 'Change number or request another code'}
     </button>}
+    {step === 'password' && <p className="auth-footer">
+      <Link to="/forgot-password">Forgot password? Get a new WhatsApp code</Link>
+    </p>}
     {recovery && <p className="auth-footer"><Link to="/login">Back to sign in</Link></p>}
   </form>
 }
@@ -161,13 +171,14 @@ export function ForgotPassword() {
 }
 
 export function EditProfile() {
-  const [mode, setMode] = useState('name')
+  const { user } = useAuth()
+  const [mode, setMode] = useState(user.firstLogin ? 'password' : 'name')
   return <section className="profile-panel profile-editor">
-    <h2>Edit profile</h2>
-    <div className="profile-options" role="group" aria-label="Choose what to edit">
+    <h2>{user.firstLogin ? 'Set your password' : 'Edit profile'}</h2>
+    {!user.firstLogin && <div className="profile-options" role="group" aria-label="Choose what to edit">
       {Object.entries({ name: 'Full name', phone: 'Phone number', password: 'Password' }).map(([key, title]) =>
         <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}>{title}</button>)}
-    </div>
+    </div>}
     <AccountForm key={mode} mode={mode} />
   </section>
 }

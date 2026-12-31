@@ -4,7 +4,7 @@ import { requireAuth } from '../middleware/authMiddleware.js'
 import { rateLimit } from '../middleware/security.js'
 import { db } from '../config/database.js'
 import { normalizePhone } from '../validators/index.js'
-import { requestCode, verifyCode, changePassword, updateName, deliveryStatus } from '../services/accountService.js'
+import { canSetFirstPassword, requestCode, verifyCode, changePassword, updateName, deliveryStatus } from '../services/accountService.js'
 
 const router = Router()
 
@@ -13,7 +13,10 @@ const phoneLimit = rateLimit(10, 5 * 60_000, req => normalizePhone(req.body?.pho
 router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next() })
 router.post('/register', authLimit, async (req, res) => res.status(201).json({ user: await register(req.body, res) }))
 router.post('/login', authLimit, phoneLimit, async (req, res) => res.json({ user: await login(req.body, res) }))
-router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }))
+router.get('/me', requireAuth, async (req, res) => {
+  const setup = await canSetFirstPassword(db, req)
+  res.json({ user: setup ? { ...req.user, firstLogin: true } : req.user })
+})
 const requestLimit = rateLimit(10)
 const numberLimit = rateLimit(4, 15 * 60_000, req => normalizePhone(req.body?.phone))
 const codeLimit = rateLimit(25)
