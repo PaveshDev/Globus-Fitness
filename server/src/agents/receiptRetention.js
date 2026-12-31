@@ -8,7 +8,7 @@ export const receiptDay = now => new Date(+now + offset).toISOString().slice(0, 
 
 export function retentionCutoff(now) {
   const local = new Date(+now + offset)
-  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 1, 1) - offset)
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset)
 }
 
 export async function expireReceiptFiles(now = new Date()) {

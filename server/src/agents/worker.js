@@ -109,7 +109,7 @@ export async function schedule(now = new Date()) {
     create: { agent: 0, heartbeat: now },
     update: { heartbeat: now },
   })
-  await enqueue(db, 3, 'receipt-retention', receiptDay(now), null)
+  await enqueue(db, 3, 'receipt-retention', 'current-month:' + receiptDay(now), null)
   // Check the deadline on each worker heartbeat without accumulating minute jobs.
   const cleanup = cleanupEnabled()
   const admissionPaused = await db.agentControl.count({ where: { paused: true, agent: { in: [0, 2] } } })

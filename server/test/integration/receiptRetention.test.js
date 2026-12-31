@@ -9,9 +9,9 @@ import { expireReceiptFiles, receiptDay, retentionCutoff } from '../../src/agent
 test('receipt cleanup changes months at Colombo midnight, including January and leap years', () => {
   const april = new Date('2028-03-31T18:30:00Z')
   assert.equal(receiptDay(april), '2028-04-01')
-  assert.equal(retentionCutoff(april).toISOString(), '2028-02-29T18:30:00.000Z')
-  assert.equal(retentionCutoff(new Date(+april - 1)).toISOString(), '2028-01-31T18:30:00.000Z')
-  assert.equal(retentionCutoff(new Date('2027-01-01T00:00Z')).toISOString(), '2026-11-30T18:30:00.000Z')
+  assert.equal(retentionCutoff(april).toISOString(), '2028-03-31T18:30:00.000Z')
+  assert.equal(retentionCutoff(new Date(+april - 1)).toISOString(), '2028-02-29T18:30:00.000Z')
+  assert.equal(retentionCutoff(new Date('2027-01-01T00:00Z')).toISOString(), '2026-12-31T18:30:00.000Z')
 })
 
 const url = new URL(env.databaseUrl)
@@ -33,6 +33,9 @@ test('expire only older reviewed transfer files and keep duplicate checks', { sk
     ['PAID', old, true, sandbox, true],
     ['FAILED', old, true, sandbox, true],
     ['PENDING', old, false, sandbox, false],
+    ['PENDING', new Date('2027-12-01T00:00Z'), false, sandbox, false],
+    ['FAILED', old, false, sandbox, false],
+    ['PENDING', old, true, sandbox, false],
     ['PAID', old, false, sandbox, false],
     ['CHARGEDBACK', old, true, sandbox, false],
     ['PAID', old, true, !sandbox, false],
