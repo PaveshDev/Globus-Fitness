@@ -68,6 +68,8 @@ For a bank transfer, compare the original receipt, payer and amount with the clu
 
 ### Receipt file retention
 
+In **Slip review → Older receipts**, the main administrator can inspect pending files from previous months. Confirming approval or rejection removes the original file in the same transaction. Download a copy before confirming if needed. A failed decision leaves the file intact.
+
 The background worker schedules one cleanup per Sri Lanka calendar day for the configured payment environment. The supervisor and receipt agent must be running. It keeps every file uploaded during the current month. In April, for example, reviewed March files are eligible for cleanup from April 1 at midnight in Sri Lanka. For earlier uploads it permanently clears the original image or PDF and download link only after approval or rejection. Pending reviews, unreviewed files and chargebacks are protected regardless of age. An old upload reviewed today can expire on the next run.
 
 Payment records, extracted details, bank references, review decisions and duplicate detection hashes remain. This rule is independent of the unpaid registration cleanup switch. It does not delete WhatsApp messages or external copies.

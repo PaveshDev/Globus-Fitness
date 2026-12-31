@@ -20,9 +20,10 @@ export default function AdminDashboard() {
 }
 
 function FullDashboard() {
+  const [olderOnly, setOlderOnly] = useState(false)
   const [reviewId, setReviewId] = useState(null)
   const [decision, setDecision] = useState('')
-  function openReview(id) { setReviewId(id); setPage(1); setView('slips') }
+  function openReview(id) { setOlderOnly(false); setReviewId(id); setPage(1); setView('slips') }
   const [view, setView] = useState('members')
   const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' }))
   const [page, setPage] = useState(1)
@@ -32,7 +33,7 @@ function FullDashboard() {
   const [admitError, setAdmitError] = useState('')
   const admitDialog = useRef(null)
   const overview = useApi('/admin/overview')
-  const result = useApi(view === 'cash' ? '/admin/cash?date=' + date : `/admin/${view === 'slips' ? 'agents/slips' : view}?page=${page}${view === 'slips' && reviewId ? '&id=' + encodeURIComponent(reviewId) : ''}`)
+  const result = useApi(view === 'cash' ? '/admin/cash?date=' + date : `/admin/${view === 'slips' ? 'agents/slips' : view}?page=${page}${view === 'slips' && reviewId ? '&id=' + encodeURIComponent(reviewId) : view === 'slips' && olderOnly ? '&older=1' : ''}`)
 
   function refresh() {
     result.reload()
@@ -86,7 +87,7 @@ function FullDashboard() {
               key={item} 
               className="button button-outline button-small" 
               aria-pressed={view === item} 
-              onClick={() => { setDecision(''); setReviewId(null); setView(item); setPage(1) }}
+              onClick={() => { setDecision(''); setReviewId(null); setOlderOnly(false); setView(item); setPage(1) }}
             >
               {({ members: 'Members', slips: 'Slip review', admissions: 'Admissions', payments: 'Payments', cash: 'Walk-in cash', agents:'AI agents' })[item]}
             </button>
@@ -112,7 +113,11 @@ function FullDashboard() {
       ) : view==='slips' ? (
         <>
           {reviewId && <button className="button button-outline button-small" onClick={() => setReviewId(null)}>All pending slips</button>}
-          <SlipReview data={result.data} initialId={reviewId} refresh={message => {
+          <SlipReview olderOnly={olderOnly} onFilter={older => {
+            setDecision('')
+            setOlderOnly(older)
+            setPage(1)
+          }} data={result.data} initialId={reviewId} refresh={message => {
             setDecision(message)
             setReviewId(null)
             if (result.data.queue.length === 1 && page > 1) setPage(page - 1)

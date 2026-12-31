@@ -6,6 +6,7 @@ import { attempt, exhausted, limit } from './providers/dialog360Provider.js'
 import { hash } from './receipts.js'
 import { messages, fill, getGreeting, greetingKey } from './messages.js'
 import { db } from '../config/database.js'
+import { retentionCutoff } from './receiptRetention.js'
 import { serializable } from '../services/admissionService.js'
 import {
   cfg,
@@ -88,19 +89,30 @@ const pendingReview = {
   ],
 }
 
+function olderReceipts(cutoff) {
+  return {
+    sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', createdAt: { lt: cutoff },
+    receipt: { is: { reviewedAt: null, bytes: { not: null } } },
+  }
+}
+
 adminAgents.get('/slips', async (req, res) => {
   const { id } = req.query
   if (id !== undefined && !isUuid(id)) throw httpError(400, 'Invalid payment ID.')
   const page = Number(req.query.page || 1)
   if (!Number.isInteger(page) || page < 1 || page > 100000) throw httpError(400, 'Invalid page.')
   const take = 25
-  const where = id ? { ...pendingReview, id } : pendingReview
-  const [total, queue] = await Promise.all([
+  const cutoff = retentionCutoff(new Date())
+  const older = olderReceipts(cutoff)
+  const where = id ? { ...pendingReview, id } : req.query.older === '1' ? older : pendingReview
+  const [olderCount, total, queue] = await Promise.all([
+    db.payment.count({ where: older }),
     db.payment.count({ where }),
     db.payment.findMany({
       where,
       select: {
         id: true,
+        createdAt: true,
         description: true,
         amountMinor: true,
         billingAddress: true,
@@ -111,7 +123,9 @@ adminAgents.get('/slips', async (req, res) => {
       take, skip: (page - 1) * take,
     }),
   ])
-  res.json({ sandbox, total, totalPages: Math.ceil(total / take), queue })
+  res.json({ sandbox, total, olderCount, totalPages: Math.ceil(total / take),
+    queue: queue.map(p => ({ ...p, olderFile: p.createdAt < cutoff && !!p.receipt?.mime &&
+      p.billingAddress === '/api/uploads/' + p.id })) })
 })
 
 adminAgents.get('/', async (req, res) => {
@@ -301,7 +315,19 @@ adminAgents.post('/:action', async (req, res) => {
     }
     if (['approve', 'reject'].includes(action) && isUuid(id)) {
       if (action === 'approve' && confirmed !== true) throw httpError(400, 'Verify funds first.')
-      return review(tx, id, actor, action === 'approve', reference)
+      const remove = req.body.removeFile === true
+      if (remove) {
+        if (confirmed !== true) throw httpError(400, 'Confirm the payment decision and file removal.')
+        const eligible = await tx.payment.count({ where: { id, ...olderReceipts(retentionCutoff(new Date())) } })
+        if (!eligible) throw httpError(409, 'Only a pending receipt from a previous month can be removed during review.')
+      }
+      await review(tx, id, actor, action === 'approve', reference)
+      if (remove) {
+        await tx.receipt.update({ where: { paymentId: id }, data: { bytes: null } })
+        await tx.payment.update({ where: { id }, data: { billingAddress: 'Receipt file expired' } })
+        await audit(tx, 3, 'receipt.file.removed', id, actor)
+      }
+      return
     }
     if (['pause', 'resume'].includes(action) && Number.isInteger(id) && agents[id]) {
       const paused = action === 'pause'
