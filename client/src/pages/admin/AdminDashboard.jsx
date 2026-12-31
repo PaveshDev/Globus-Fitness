@@ -1,5 +1,6 @@
 import { useAuth } from '../../context/AuthContext.js'
 import WalkInDesk, { RegisterWalkIn } from './WalkInDesk.jsx'
+import { formatPrice } from '../../data/gym.js'
 import SlipReview from './SlipReview.jsx'
 import ConnectionManager from './ConnectionManager.jsx'
 import BankDetails from '../../components/common/BankDetails.jsx'
@@ -21,6 +22,7 @@ function FullDashboard() {
   const [decision, setDecision] = useState('')
   function openReview(id) { setReviewId(id); setPage(1); setView('slips') }
   const [view, setView] = useState('members')
+  const [date, setDate] = useState(() => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' }))
   const [page, setPage] = useState(1)
   const [actingId, setActingId] = useState(null)
   const [admitting, setAdmitting] = useState(null)
@@ -28,7 +30,7 @@ function FullDashboard() {
   const [admitError, setAdmitError] = useState('')
   const admitDialog = useRef(null)
   const overview = useApi('/admin/overview')
-  const result = useApi(`/admin/${view === 'slips' ? 'agents/slips' : view}?page=${page}${view === 'slips' && reviewId ? '&id=' + encodeURIComponent(reviewId) : ''}`)
+  const result = useApi(view === 'cash' ? '/admin/cash?date=' + date : `/admin/${view === 'slips' ? 'agents/slips' : view}?page=${page}${view === 'slips' && reviewId ? '&id=' + encodeURIComponent(reviewId) : ''}`)
 
   function refresh() {
     result.reload()
@@ -73,14 +75,14 @@ function FullDashboard() {
       </p>}
       <div className="section-toolbar">
         <div className="record-filters" aria-label="Record type">
-          {['members', 'slips', 'admissions', 'payments', 'agents'].map((item) => (
+          {['members', 'slips', 'admissions', 'payments', 'cash', 'agents'].map((item) => (
             <button 
               key={item} 
               className="button button-outline button-small" 
               aria-pressed={view === item} 
               onClick={() => { setDecision(''); setReviewId(null); setView(item); setPage(1) }}
             >
-              {({ members: 'Members', slips: 'Slip review', admissions: 'Admissions', payments: 'Payments', agents:'AI agents' })[item]}
+              {({ members: 'Members', slips: 'Slip review', admissions: 'Admissions', payments: 'Payments', cash: 'Walk-in cash', agents:'AI agents' })[item]}
             </button>
           ))}
         </div>
@@ -92,10 +94,15 @@ function FullDashboard() {
         <BankDetails bank={overview.data?.bank} />
       </details>}
       {view === 'slips' && decision && <p className="account-notice" role="status">{decision}</p>}
+      {view === 'cash' && <label className="field-group cash-date">Cash collections · Sri Lanka date
+        <input type="date" value={date} onChange={event => { if (event.target.value) { setDate(event.target.value); setPage(1) } }} />
+      </label>}
       {result.loading ? (
         <p role="status">Loading records…</p>
       ) : result.error ? (
         <p className="form-status error" role="alert">{result.error}</p>
+      ) : view === 'cash' ? (
+        <CashReport entries={result.data.entries} page={page} setPage={setPage} />
       ) : view==='slips' ? (
         <>
           {reviewId && <button className="button button-outline button-small" onClick={() => setReviewId(null)}>All pending slips</button>}
@@ -221,4 +228,32 @@ function FullDashboard() {
 
     </section>
   )
+}
+
+function CashReport({ entries, page, setPage }) {
+  const labels = { admission: 'Admission', monthly: 'Monthly renewal', 'day-pass': 'Day pass' }
+  const total = entries.reduce((sum, entry) => sum + entry.amountMinor, 0)
+  const pages = Math.ceil(entries.length / 20)
+  const offset = (Math.max(1, Math.min(page, pages)) - 1) * 20
+  return <section aria-label="Daily cash report">
+    <h2>Cash received · {formatPrice(total / 100)}</h2>
+    <dl className="admin-stats cash-summary">
+      {Object.entries(labels).map(([key, title]) => {
+        const rows = entries.filter(row => row.kind === key)
+        return <div key={key}><dt>{title === 'Monthly renewal' ? 'Renewal' : title} · {rows.length}</dt>
+          <dd>{formatPrice(rows.reduce((sum, row) => sum + row.amountMinor, 0) / 100)}</dd></div>
+      })}
+    </dl>
+    {!entries.length && <p className="empty-state">No cash payments on this date.</p>}
+    {entries.slice(offset, offset + 20).map(entry => (
+      <article className="cash-sale" key={entry.id}>
+        <div><strong>{entry.member || 'Day visitor'}</strong>{entry.phone && <small>+{entry.phone}</small>}</div>
+        <div>{labels[entry.kind]}<small>{entry.cashier || 'Front desk'} · {new Date(entry.time).toLocaleTimeString('en-GB', {
+          timeZone: 'Asia/Colombo', hour: '2-digit', minute: '2-digit',
+        })}</small></div>
+        <strong>{formatPrice(entry.amountMinor / 100)}</strong>
+      </article>
+    ))}
+    {pages > 1 && <Pagination page={page} totalPages={pages} onChange={setPage} />}
+  </section>
 }

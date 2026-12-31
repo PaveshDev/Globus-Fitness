@@ -186,11 +186,21 @@ export default function WalkInDesk() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [existing, setExisting] = useState(false)
+  const [unmatched, setUnmatched] = useState(false)
+  const newMember = plan === 'admission' && !existing
   const request = useRef(null)
+  function choose(value) {
+    reset()
+    setExisting(false)
+    setPlan(value)
+    if (value === 'day-pass') setPhone('')
+  }
   function reset() {
     setConfirmed(false)
     setError('')
     setMessage('')
+    setUnmatched(false)
     request.current = null
   }
   async function collect(event) {
@@ -198,15 +208,25 @@ export default function WalkInDesk() {
     if (busy || !confirmed) return
     setBusy(true)
     setError('')
-    request.current ??= crypto.randomUUID()
+    const form = event.currentTarget
     try {
-      await api('/admin/members/cash', { method: 'POST', body: {
+      request.current ??= crypto.randomUUID()
+      if (newMember) {
+        const fields = new FormData(form)
+        await api('/admin/members/walk-in', { method: 'POST', body: {
+          name: fields.get('name'), phone, password: fields.get('password'), cashCollected: true,
+          whatsappConsent: true, groupConsent: true,
+        } })
+        form.elements.namedItem('name').value = ''
+        form.elements.namedItem('password').value = ''
+      } else await api('/admin/members/cash', { method: 'POST', body: {
         planId: plan, phone, confirmed, amountMinor: fees[plan] * 100, idempotencyKey: request.current,
       } })
       reset()
-      setMessage(titles[plan] + (phone ? ' for ' + phone : '') + ' recorded. Cash received ' + formatPrice(fees[plan]) + '.')
+      setMessage(titles[plan] + (phone ? ' for ' + phone : '') + ' recorded. Cash received ' + formatPrice(fees[plan]) + '.' + (newMember ? ' Member activated. Check WhatsApp for the welcome and login details.' : ''))
       setPhone('')
     } catch (err) {
+      setUnmatched(err.status === 404 && !newMember)
       setError(err.message)
     } finally {
       setBusy(false)
@@ -216,28 +236,45 @@ export default function WalkInDesk() {
     <section className="account-content admin-home">
       <div className="admin-title">
         <h1>Walk-in desk<span>.</span></h1>
-        <RegisterWalkIn />
+        <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => choose('admission')}>+ Add walk-in member</button>
       </div>
       <form className="payment-panel desk-cash" onSubmit={collect}>
         <h2>Record cash payment</h2>
-        <p>Use Add walk-in member for a new registration. If you collected admission there, you’re done.</p>
         <label className="field-group">Payment type
-          <select disabled={busy} value={plan} onChange={e => { reset(); setPhone(''); setPlan(e.target.value) }}>
+          <select disabled={busy} value={plan} onChange={e => choose(e.target.value)}>
             {Object.keys(fees).map(key => <option key={key} value={key}>{titles[key]} — {formatPrice(fees[key])}</option>)}
           </select>
         </label>
-        {plan !== 'day-pass' && <label className="field-group">Registered phone number
+        {plan === 'admission' && <label className="field-group">Member
+          <select disabled={busy} value={existing ? 'existing' : 'new'} onChange={e => { reset(); setExisting(e.target.value === 'existing') }}>
+            <option value="new">New member</option>
+            <option value="existing">Already registered online</option>
+          </select>
+        </label>}
+        {newMember && <label className="field-group">Full name
+          <input name="name" required minLength={2} maxLength={120} disabled={busy} autoComplete="off" onChange={reset} />
+        </label>}
+        {plan !== 'day-pass' && <label className="field-group">{newMember ? 'WhatsApp number' : 'Registered phone number'}
           <input type="tel" required disabled={busy} maxLength={25} value={phone}
             onChange={e => { reset(); setPhone(e.target.value) }} />
         </label>}
+        {newMember && <>
+          <label className="field-group">Member password
+            <input type="password" name="password" required minLength={8} maxLength={128}
+              autoComplete="new-password" disabled={busy} onChange={reset} />
+            <small>Use at least 8 characters with uppercase, lowercase and a number.</small>
+          </label>
+          <p>Confirm the WhatsApp number with the member. They’ll receive a welcome message, a one-time login password and group access. Other group members may see their number.</p>
+        </>}
         <label className="walkin-option">
           <input type="checkbox" required disabled={busy} checked={confirmed}
             onChange={e => { setMessage(''); setConfirmed(e.target.checked) }} />
           I received {formatPrice(fees[plan])} in cash.
         </label>
         {error && <p role="alert" className="form-status error">{error}</p>}
+        {unmatched && <button className="button button-outline" type="button" onClick={() => choose('admission')}>Register this number</button>}
         {message && <p role="status" className="account-notice">{message}</p>}
-        <button className="button button-primary" disabled={busy || !confirmed}>{busy ? 'Recording…' : 'Record payment'}</button>
+        <button className="button button-primary" disabled={busy || !confirmed}>{busy ? 'Recording…' : newMember ? 'Register and activate' : 'Record payment'}</button>
       </form>
     </section>
   )

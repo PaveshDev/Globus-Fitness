@@ -9,6 +9,12 @@ export const attemptLimit = 5
 
 // Derive the code only for delivery and verification. Neither the queue nor the
 // challenge table contains the code, password, or a reusable reset credential.
+export function deskPassword(row) {
+  return 'GF-' + createHmac('sha256', env.jwtSecret)
+    .update(['globus-first-login-v1', row.id, row.userId, row.phone].join(':'))
+    .digest('base64url').slice(0, 16)
+}
+
 export function codeFor(challenge) {
   const { id, purpose, userId, phone } = challenge
   const value = createHmac('sha256', env.jwtSecret)

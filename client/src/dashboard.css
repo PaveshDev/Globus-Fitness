@@ -478,3 +478,18 @@
   margin-top: 24px;
 }
 .desk-cash > p { margin: 0; line-height: 1.55; }
+
+.dashboard .desk-cash h2 { margin: 0; }
+.cash-date { max-width: 320px; margin: 20px 0; }
+.cash-date input { color-scheme: dark; padding: 10px; background: var(--surface); color: inherit; border: 1px solid var(--line); }
+.cash-sale { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 14px; padding: 18px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.cash-sale small { display: block; margin-top: 5px; color: var(--club-muted); }
+.cash-sale > strong { color: var(--club-gold); white-space: nowrap; }
+@media (max-width: 680px) {
+  .cash-sale { grid-template-columns: 1fr auto; gap: 8px; }
+  .cash-sale > strong { grid-area: 1 / 2; }
+  .cash-sale > div:nth-child(2) { grid-column: 1 / -1; }
+  .dashboard .desk-cash, .desk-cash .field-group { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .dashboard .desk-cash :is(input:not([type=checkbox]),select) { min-width: 0; width: 100%; font-size: 16px; }
+  .dashboard .admin-stats dd { font-size: clamp(17px, 4vw, 24px); }
+}

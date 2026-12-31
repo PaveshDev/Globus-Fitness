@@ -3,13 +3,15 @@ import jwt from 'jsonwebtoken'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
 import { hashPassword, verifyPassword, httpError, userSelect } from '../utils/index.js'
+import { timingSafeEqual } from 'node:crypto'
+import { deskPassword } from '../agents/accountRecovery.js'
 import { normalizePhone, registration } from '../validators/index.js'
 import { serializable } from './admissionService.js'
 
 export const cookieName = 'globus_session'
 export const cookieOptions = { httpOnly: true, secure: env.production, sameSite: 'lax', path: '/api' }
 
-async function startSession(user, res, passwordHash) {
+async function startSession(user, res, passwordHash, firstLogin) {
   const expiresAt = new Date(Date.now() + 86_400_000)
   // A concurrent reset or phone change must also invalidate an in-flight login.
   const session = await serializable(async tx => {
@@ -17,6 +19,13 @@ async function startSession(user, res, passwordHash) {
       where: { id: user.id, phone: user.phone, passwordHash, role: user.role }, select: { id: true },
     })
     if (!current) throw httpError(401, 'Account details changed. Please log in again.')
+    if (user.role === 'MEMBER') {
+      const removed = await tx.accountChallenge.deleteMany({ where: {
+        userId: user.id, purpose: 'walk-in',
+        ...(firstLogin && { id: firstLogin.id, phone: user.phone, expiresAt: { gt: new Date() } }),
+      } })
+      if (firstLogin && removed.count !== 1) throw httpError(401, 'Use your permanent password or reset it.')
+    }
     return tx.session.create({ data: { userId: user.id, expiresAt } })
   })
   const token = jwt.sign({}, env.jwtSecret, {
@@ -51,8 +60,15 @@ export async function login(body, res) {
   }
   const user = await db.user.findUnique({ where: { phone } })
   const matches = await verifyPassword(body.password, user?.passwordHash || dummyHash)
-  if (!user || !matches) throw httpError(401, 'Phone number or password is incorrect.')
-  await startSession(user, res, user.passwordHash)
+  let firstLogin
+  if (!matches && user?.role === 'MEMBER' && /^GF-[A-Za-z0-9_-]{16}$/.test(body.password)) {
+    const row = await db.accountChallenge.findFirst({ where: {
+      userId: user.id, phone, purpose: 'walk-in', expiresAt: { gt: new Date() },
+    } })
+    if (row && timingSafeEqual(Buffer.from(body.password), Buffer.from(deskPassword(row)))) firstLogin = row
+  }
+  if (!user || (!matches && !firstLogin)) throw httpError(401, 'Phone number or password is incorrect.')
+  await startSession(user, res, user.passwordHash, firstLogin)
   return Object.fromEntries(Object.keys(userSelect).map((key) => [key, user[key]]))
 }
 

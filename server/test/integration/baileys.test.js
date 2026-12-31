@@ -239,6 +239,13 @@ test(
         await drain()
         const only = sent.filter((m) => m.jid === number + '@s.whatsapp.net')
         assert.equal(only.length, number === cash ? 2 : 1)
+        if (number === cash) {
+          const temporary = only[0].content.text.match(/One-time password: (GF-[A-Za-z0-9_-]{16})/)?.[1]
+          assert.ok(temporary)
+          const login = () => post('/auth/login', { phone: number, password: temporary })
+          assert.equal((await login()).status, 200)
+          assert.equal((await login()).status, 401)
+        }
         if (number === cash) assert.ok(only[1].content.text.includes(process.env.WHATSAPP_GROUP_INVITE_URL))
         assert.match(only[0].content.text, number === cash ? /Payment confirmed/ : /Test bank/)
       }

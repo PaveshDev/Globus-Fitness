@@ -3,7 +3,7 @@ import { connection } from '../agents/providers/baileysConnection.js'
 import { manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
 import { adminAgents } from '../agents/admin.js'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
@@ -40,13 +40,19 @@ router.post('/members/walk-in', requireDesk, async (req, res) => {
   const user = await serializable(async tx => {
     const created=await tx.user.create({data:{name,phone,passwordHash,role:'MEMBER'},select:userSelect})
     await registered(tx, created, whatsappConsent === true, cashCollected ? req.user.id : null, req.body.groupConsent === true)
+    if (whatsappConsent === true && cashCollected) {
+      await tx.accountChallenge.create({ data: {
+        id: randomUUID(), purpose: 'walk-in', userId: created.id, phone,
+        expiresAt: new Date(Date.now() + 15 * 60_000),
+      } })
+    }
     return created
   })
   res.status(201).json({
     success: true,
     cashCollected,
     user,
-    credentials: {
+    credentials: req.user.role === 'WALK_IN' ? undefined : {
       phone: user.phone,
       displayPhone: `0${user.phone.slice(2)}`,
       password,
@@ -70,7 +76,7 @@ router.post('/members/cash', requireDesk, async (req, res) => {
       return
     }
     const user = await tx.user.findUnique({ where: { phone }, select: userSelect })
-    if (user?.role !== 'MEMBER') throw httpError(404, 'Check the registered member number.')
+    if (user?.role !== 'MEMBER') throw httpError(404, 'No member found. Check the number or select First admission for a new member.')
     const where = { userId: user.id, sandbox }
     if (await tx.payment.count({ where: { ...where, status: 'PENDING' } }))
       throw httpError(409, 'Payment in progress. Ask the main administrator before collecting cash.')
@@ -123,6 +129,30 @@ router.post('/members/:userId/admit', async (req, res) => {
   res.json({ approval })
 })
 
+router.get('/cash', async (req, res) => {
+  const date = req.query.date ?? new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' })
+  if (typeof date !== 'string') throw httpError(400, 'Choose a valid report date.')
+  const start = new Date(date + 'T00:00:00+05:30')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(+start) ||
+      start.toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' }) !== date)
+    throw httpError(400, 'Choose a valid report date.')
+  const end = new Date(+start + 86400000)
+  const sandbox = env.payhere.sandbox
+  const entries = await db.$queryRaw`SELECT sales.*, staff.name AS cashier FROM (
+    SELECT p.id, p."paidAt" AS time, p."planId" AS kind, p."amountMinor", p."billingName" AS member,
+           u.phone, COALESCE(a."notifiedById", r.reviewer) AS operator
+    FROM "Payment" p JOIN "User" u ON u.id = p."userId"
+    LEFT JOIN "AdmissionApproval" a ON a."paymentId" = p.id
+    LEFT JOIN "Receipt" r ON r."paymentId" = p.id
+    WHERE p.provider = 'ADMIN_MANUAL' AND p.status = 'PAID' AND p.sandbox = ${sandbox}
+      AND p."paidAt" >= ${start} AND p."paidAt" < ${end}
+    UNION ALL
+    SELECT id, "createdAt", 'day-pass', "amountMinor", NULL, NULL, "cashierId"
+    FROM "DayPassSale" WHERE sandbox = ${sandbox} AND "createdAt" >= ${start} AND "createdAt" < ${end}
+  ) sales LEFT JOIN "User" staff ON staff.id = sales.operator ORDER BY time DESC, sales.id`
+  res.json({ date, sandbox, entries })
+})
+
 router.get('/overview', async (_req, res) => {
   const sandbox = env.payhere.sandbox
   const colomboDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' })
@@ -131,9 +161,9 @@ router.get('/overview', async (_req, res) => {
     db.user.count({ where: { role: 'MEMBER' } }),
     db.agentMembership.count({ where: { sandbox, user: { role: 'MEMBER' }, start: { lte: new Date() }, expiry: { gt: new Date() } } }),
     db.payment.count({ where: { sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', user: { role: 'MEMBER' } } }),
-    db.dayPassSale.findMany({ where: { sandbox, createdAt: { gte: today } }, select: { amountMinor: true } }),
+    db.dayPassSale.aggregate({ where: { sandbox, createdAt: { gte: today } }, _count: true, _sum: { amountMinor: true } }),
   ])
-  const dayPasses = { count: passes.length, amountMinor: passes.reduce((sum, sale) => sum + sale.amountMinor, 0) }
+  const dayPasses = { count: passes._count, amountMinor: passes._sum.amountMinor || 0 }
   res.json({ members, active, reviews, dayPasses, bank, connection: baileys ? connection.status() : null })
 })
 

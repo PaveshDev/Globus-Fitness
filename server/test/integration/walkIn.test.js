@@ -43,7 +43,7 @@ test('walk-in cashier can only create members and record confirmed cash', { skip
   assert.equal(login.status, 200)
   cookie = login.headers.get('set-cookie').split(';')[0]
   for (const path of ['admin/members', 'admin/payments', 'admin/overview', 'admin/admissions',
-    'admin/agents/slips', 'uploads/' + randomUUID(), 'payments/options'])
+    'admin/cash', 'admin/agents/slips', 'uploads/' + randomUUID(), 'payments/options'])
     assert.equal((await call(path)).status, 403, path)
   assert.equal((await call('admin/members/' + randomUUID() + '/admit', { method: 'transfer' })).status, 403)
   const created = await call('admin/members/walk-in', { name: 'Test walk in', phone, role: 'ADMIN', cashCollected: false })
@@ -58,5 +58,11 @@ test('walk-in cashier can only create members and record confirmed cash', { skip
   assert.equal((await record('monthly', 250000)).status, 409)
   assert.equal((await record('monthly', 300000)).status, 201)
   assert.equal((await record('monthly', 300000)).status, 409)
+  await db.user.update({ where: { id: desk.id }, data: { role: 'ADMIN' } })
+  const report = await call('admin/cash')
+  assert.equal(report.status, 200)
+  const { entries } = await report.json()
+  assert.deepEqual(entries.filter(e => e.operator === desk.id).map(e => e.kind).sort(), ['admission', 'day-pass', 'monthly'])
+  assert.equal((await call('admin/cash?date=2026-02-30')).status, 400)
   assert.equal(await db.payment.count({ where: { user: { phone }, status: 'PAID' } }), 2)
 })

@@ -33,8 +33,6 @@ export default function AuthProvider({ children }) {
     const timeout = setTimeout(() => controller.abort('timeout'), 15000)
     try {
       const options = { signal, cache: 'no-store', background: true }
-      const ready = await api('/ready', options)
-      if (ready.status !== 'ok' || ready.database !== 'connected') throw new Error('Unavailable')
       const session = await api('/auth/me', options).catch(err => {
         if (err.status === 401) return { user: null }
         throw err

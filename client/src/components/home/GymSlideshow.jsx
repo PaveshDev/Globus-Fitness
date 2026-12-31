@@ -49,10 +49,11 @@ export default function GymSlideshow() {
       <div className="slide-images">
         {gymSlides.map((slide, index) => (
           <div key={slide.src} className="slide" aria-hidden={index !== active}>
-            <GymImage src={photoUrl(slide.src, 1440)} alt={slide.alt}
+            {[active, (active + 1) % count, (active + count - 1) % count].includes(index) &&
+              <GymImage src={photoUrl(slide.src, 1440)} alt={slide.alt}
               srcSet={`${photoUrl(slide.src, 800)} 800w, ${photoUrl(slide.src, 1440)} 1440w`}
               sizes="(max-width: 760px) 800px, 100vw"
-              fetchPriority={index === 0 ? 'high' : 'low'} />
+              fetchPriority={index === active ? 'high' : 'low'} decoding="async" />}
           </div>
         ))}
       </div>

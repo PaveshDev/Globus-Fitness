@@ -240,6 +240,10 @@
   pointer-events: none;
   background: var(--club-black);
 }
+.workout-stage:has(video:not(.playing)) {
+  background: var(--club-black) var(--club-interior) center / cover;
+}
+.workout-stage video:not(.playing) { opacity: 0; }
 .workout-stage video {
   width: 100%;
   height: 100%;

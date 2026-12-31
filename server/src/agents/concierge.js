@@ -1,3 +1,5 @@
+import { env } from '../config/env.js'
+import { deskPassword } from './accountRecovery.js'
 import { reminderTypes, reminderWindow, eligibleAdmission, incomingPending } from './admissionReminders.js'
 import { wordsFor, planName, bankBlock, languageOf } from './chatCopy.js'
 import { memberAnswer, personalIntents } from './memberAnswers.js'
@@ -390,18 +392,31 @@ export async function dispatch(job, client = db) {
     if (job.payload.extraHours) body += '\n\n' + hoursReply(language, job.payload.showStatus, new Date(), job.payload.visit)
     if (job.payload.extraLocation) body += '\n\n' + reply({ intent: 'location', language })
   }
+  let message = renderMessage(
+    type,
+    member,
+    body,
+    plan,
+    (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
+    language, type === 'renewal' ? { ...job.payload, selected: member.selected } : job.payload,
+  )
+  if (type === 'approval' && baileys && member.optedAt && !member.stoppedAt) {
+    const row = await client.accountChallenge.findFirst({ where: {
+      userId: job.userId, purpose: 'walk-in', phone, expiresAt: { gt: new Date() },
+    } })
+    if (row) {
+      const until = row.expiresAt.toLocaleTimeString('en-GB', { timeZone: 'Asia/Colombo', hour: '2-digit', minute: '2-digit' })
+      message = '*Welcome to Globus Fitness Club!*\n\n' + message +
+        '\n\n*Your first login*\n' + env.clientOrigin.replace(/\/$/, '') + '/login' +
+        '\nPhone: +' + phone + '\nOne-time password: ' + deskPassword(row) +
+        '\nUse once before ' + until + ' Sri Lanka time. Keep it private. After that, use the password set at registration or Forgot password.'
+    }
+  }
   const payload = outgoing(
     phone,
     member,
     type,
-    renderMessage(
-      type,
-      member,
-      body,
-      plan,
-      (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
-      language, type === 'renewal' ? { ...job.payload, selected: member.selected } : job.payload,
-    ),
+    message,
     job.payload.dayOnly ? null : choices || (menu.choices?.length ? menu.choices : null),
     job.payload.template,
   )
