@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../context/AuthContext.js'
 import WorkoutBackdrop from '../components/home/WorkoutBackdrop.jsx'
 
 export default function MemberLayout({ admin = false }) {
   const { user, loading, error, expired, logout } = useAuth()
+  const { pathname } = useLocation()
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   if (loading)
@@ -17,7 +18,9 @@ export default function MemberLayout({ admin = false }) {
   if (!user) return <Navigate to="/login" state={{ expired, requiresLogin: true }} replace />
   const staff = ['ADMIN', 'WALK_IN'].includes(user.role)
   const dual = user.role === 'WALK_IN' && !!user.staffMemberSince
-  if (!admin && staff && !dual) return <Navigate to="/admin" replace />
+  const setup = user.role === 'WALK_IN' && user.firstLogin
+  if (setup && pathname !== '/member/edit') return <Navigate to="/member/edit" replace />
+  if (!setup && !admin && staff && !dual) return <Navigate to="/admin" replace />
   if (admin && !staff) return <Navigate to="/member" replace />
   async function signOut() {
     setBusy(true)
@@ -39,7 +42,7 @@ export default function MemberLayout({ admin = false }) {
               {user.name.trim().slice(0, 1)}
             </span>
             <div>
-              <p className="eyebrow">{admin && user.role === 'WALK_IN' ? 'Front desk' : admin ? 'Club administrator' : 'Member area'}</p>
+              <p className="eyebrow">{setup ? 'Staff setup' : admin && user.role === 'WALK_IN' ? 'Front desk' : admin ? 'Club administrator' : 'Member area'}</p>
               <p className="account-name">{user.name}</p>
             </div>
           </div>
@@ -47,11 +50,11 @@ export default function MemberLayout({ admin = false }) {
             {busy ? 'Signing out…' : 'Log out'}
           </button>
         </div>
-        {dual && <nav className="staff-mode account-switch" aria-label="Switch workspace">
+        {dual && !setup && <nav className="staff-mode account-switch" aria-label="Switch workspace">
           <NavLink className={'button button-small ' + (admin ? 'button-primary' : 'button-outline')} to="/admin">Front desk</NavLink>
           <NavLink className={'button button-small ' + (!admin ? 'button-primary' : 'button-outline')} to="/member">My membership</NavLink>
         </nav>}
-        {!admin && <nav className="account-nav" aria-label="Account navigation">
+        {!admin && !setup && <nav className="account-nav" aria-label="Account navigation">
           <NavLink to="/member" end>
             My profile
           </NavLink>

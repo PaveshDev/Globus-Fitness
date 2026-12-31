@@ -34,3 +34,17 @@
 
 .slip-review .field-group { min-width: 0; grid-template-columns: minmax(0,1fr); }
 .slip-review select, .slip-review input { width: 100%; min-width: 0; text-overflow: ellipsis; }
+
+.review-grid #verified-reference {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  color: var(--club-text);
+  background: #090a0a;
+  border: 1px solid #808484;
+  border-radius: 5px;
+  font-size: 16px;
+}
+.review-grid #verified-reference::placeholder { color: var(--club-muted); }
+.review-grid #verified-reference:focus { outline: 2px solid var(--club-gold); outline-offset: 2px; }

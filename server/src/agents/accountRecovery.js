@@ -30,12 +30,18 @@ export async function securityMessage(tx, job, member) {
   if (job.agent !== recoveryAgent) return null
   if (job.payload.type === 'staff-welcome') {
     if (member.user.role !== 'WALK_IN') return null
+    const invite = await tx.accountChallenge.findFirst({ where: {
+      id: job.payload.challengeId, userId: job.userId, phone: member.user.phone,
+      purpose: 'staff-invite', expiresAt: { gt: new Date() },
+    } })
+    if (!invite) return null
     return {
       phone: member.user.phone,
       body: '*Welcome to the Globus Fitness team!* 🎉\n\nCongratulations! You now have walk-in staff access.\n\n' +
         'You can register walk-in members and record cash payments for admissions, monthly renewals and day passes.\n\n' +
         (member.user.staffMemberSince ? 'Use My membership at the front desk to access your personal gym account.\n\n' : '') +
-        'Sign in with your phone number and the new staff password set with your administrator.\n' +
+        'Your one-time login code\n*' + deskPassword(invite) + '*\n\n' +
+        'Use your phone number and this code as the password within 15 minutes of issue. Choose your own password, then sign in again. Never share this code.\n' +
         env.clientOrigin.replace(/\/$/, '') + '/login\n\nKeep your password private.',
     }
   }

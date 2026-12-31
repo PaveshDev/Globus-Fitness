@@ -128,7 +128,8 @@ export async function schedule(now = new Date()) {
       created: { lt: new Date(+now - voiceLifetime) } },
     data: { state: 'expired', payload: {} },
   })
-  await db.accountChallenge.deleteMany({ where: { expiresAt: { lte: now } } })
+  // Keep a pending staff invitation until setup or replacement so an admin can reissue it.
+  await db.accountChallenge.deleteMany({ where: { purpose: { notIn: ['staff-invite', 'staff-setup'] }, expiresAt: { lte: now } } })
   await db.agentJob.updateMany({
     where: {
       sandbox,

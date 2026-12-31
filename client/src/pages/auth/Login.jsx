@@ -5,7 +5,7 @@ import { accountPath, useAuth } from '../../context/AuthContext.js'
 
 export default function Login() {
   const { user, setUser } = useAuth()
-  const { state } = useLocation()
+  const { state, search } = useLocation()
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -27,6 +27,7 @@ export default function Login() {
       <div className="auth-shell">
         <div className="auth-copy"><p className="eyebrow">CLUB LOGIN</p><h1>Welcome back</h1><p>Sign in with your registered phone number to access your member profile or admin dashboard.</p></div>
         <form className="auth-form" onSubmit={submit}>
+          {search === '?setup=complete' && !error && <p role="status">Password saved. Sign in with your new staff password.</p>}
           {state?.requiresLogin && !error && <p className="form-status" role="status">
             {state.expired ? 'Your session expired. Please sign in again.' : 'Please sign in to continue. Your session may have expired.'}
           </p>}

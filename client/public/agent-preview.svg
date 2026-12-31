@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 234" role="img" aria-labelledby="title">
+<title id="title">Globus Fitness routes a member's voice note to transcription, checks the schedule and replies on WhatsApp</title>
+<style>
+text{font-family:Arial,sans-serif;fill:#fff;font-weight:bold;font-size:17px}
+.sub{font-size:14px;fill:#b7c3bd;font-weight:normal}
+.gold{fill:#f6ca65;font-size:13px;letter-spacing:2px}
+@keyframes travel{0%,8%{transform:translateX(0)}30%,38%{transform:translateX(220px)}60%,68%{transform:translateX(440px)}90%,100%{transform:translateX(660px)}}
+@media(prefers-reduced-motion:no-preference){#signal{animation:travel 7s ease-in-out infinite}}
+</style>
+<rect width="920" height="234" fill="#101617" rx="12"/>
+<text x="32" y="39" class="gold">GLOBUS FITNESS   /   WHATSAPP</text>
+<text x="886" y="39" text-anchor="end" class="gold">OPEN DEMO →</text>
+<path d="M130 95H790" stroke="#587265" stroke-width="3"/>
+<g fill="#172c25" stroke="#7bcaa8" stroke-width="2">
+<circle cx="130" cy="95" r="12"/><circle cx="350" cy="95" r="12"/><circle cx="570" cy="95" r="12"/><circle cx="790" cy="95" r="12"/>
+</g>
+<circle id="signal" cx="130" cy="95" r="9" fill="#f6ca65"/>
+<g text-anchor="middle">
+<text x="130" y="148">Voice note</text><text x="130" y="174" class="sub">“Open tomorrow?”</text>
+<text x="350" y="148">Voice agent</text><text x="350" y="174" class="sub">Transcribe the question</text>
+<text x="570" y="148">Concierge</text><text x="570" y="174" class="sub">Check local day and hours</text>
+<text x="790" y="148">WhatsApp reply</text><text x="790" y="174" class="sub">“Closed on Sunday.”</text>
+</g></svg>

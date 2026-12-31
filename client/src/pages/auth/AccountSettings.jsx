@@ -97,6 +97,10 @@ function AccountForm({ mode }) {
           ...request, password: fields.password,
           ...(firstLogin ? { firstLogin: true } : { currentPassword: fields.currentPassword }),
         })
+        if (firstLogin && user.role === 'WALK_IN') {
+          window.location.replace('/login?setup=complete')
+          return
+        }
         if (firstLogin) setUser({ ...user, firstLogin: false })
         if (recovery && user) setUser(null)
       }
@@ -176,7 +180,7 @@ export function EditProfile() {
   const [mode, setMode] = useState(staff || user.firstLogin ? 'password' : 'name')
   return <section className="profile-panel profile-editor">
     <h2>{user.firstLogin ? 'Set your password' : 'Edit profile'}</h2>
-    {staff && <p>This password is shared by your front desk and membership. Staff names and phone numbers are locked.</p>}
+    {staff && !user.firstLogin && <p>This password is shared by your front desk and membership. Staff names and phone numbers are locked.</p>}
     {!staff && !user.firstLogin && <div className="profile-options" role="group" aria-label="Choose what to edit">
       {Object.entries({ name: 'Full name', phone: 'Phone number', password: 'Password' }).map(([key, title]) =>
         <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}>{title}</button>)}

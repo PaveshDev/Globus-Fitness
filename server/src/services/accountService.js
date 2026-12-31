@@ -109,11 +109,11 @@ async function invalidate(tx, userId, keepSession) {
 }
 
 export async function canSetFirstPassword(tx, req) {
-  if (!req.firstLogin || req.user.role !== 'MEMBER') return false
+  if (!req.firstLogin || !['MEMBER', 'WALK_IN'].includes(req.user.role)) return false
   return !!await tx.accountChallenge.findFirst({
     where: {
       userId: req.user.id, phone: req.user.phone, sessionId: req.sessionId,
-      purpose: 'walk-in-setup', expiresAt: { gt: new Date() },
+      purpose: req.user.role === 'WALK_IN' ? 'staff-setup' : 'walk-in-setup', expiresAt: { gt: new Date() },
     },
     select: { id: true },
   })
@@ -136,7 +136,7 @@ export async function changePassword(req, recovery) {
       user = row.user
     } else {
       user = await currentMember(tx, req)
-      if (req.body.firstLogin === true) {
+      if (req.body.firstLogin === true || (req.firstLogin && user.role === 'WALK_IN')) {
         if (!await canSetFirstPassword(tx, req))
           throw httpError(400, 'Password setup has expired. Use Forgot password to get a fresh WhatsApp code.')
       } else {
@@ -145,7 +145,7 @@ export async function changePassword(req, recovery) {
     }
     const passwordHash = await hashPassword(password)
     await tx.user.update({ where: { id: user.id, role: user.role }, data: { passwordHash } })
-    await invalidate(tx, user.id, recovery ? null : req.sessionId)
+    await invalidate(tx, user.id, recovery || (req.firstLogin && user.role === 'WALK_IN') ? null : req.sessionId)
     await queueSecurityMessage(tx, user.id, 'password-changed')
   })
 }

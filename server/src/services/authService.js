@@ -24,10 +24,10 @@ async function startSession(user, res, passwordHash, firstLogin) {
       // Consume the login credential and bind password setup to this session only.
       const grant = await tx.accountChallenge.updateMany({
         where: {
-          id: firstLogin.id, userId: user.id, phone: user.phone, purpose: 'walk-in',
+          id: firstLogin.id, userId: user.id, phone: user.phone, purpose: firstLogin.purpose,
           expiresAt: { gt: new Date() },
         },
-        data: { purpose: 'walk-in-setup', sessionId: created.id, expiresAt: new Date(Date.now() + 15 * 60_000) },
+        data: { purpose: user.role === 'WALK_IN' ? 'staff-setup' : 'walk-in-setup', sessionId: created.id, expiresAt: new Date(Date.now() + 15 * 60_000) },
       })
       if (grant.count !== 1) throw httpError(401, 'Use your permanent password or reset it.')
     } else if (user.role === 'MEMBER') {
@@ -68,9 +68,9 @@ export async function login(body, res) {
   const user = await db.user.findUnique({ where: { phone } })
   const matches = await verifyPassword(body.password, user?.passwordHash || dummyHash)
   let firstLogin
-  if (!matches && user?.role === 'MEMBER' && /^GF-[A-Za-z0-9_-]{16}$/.test(body.password)) {
+  if (!matches && ['MEMBER', 'WALK_IN'].includes(user?.role) && /^GF-[A-Za-z0-9_-]{16}$/.test(body.password)) {
     const row = await db.accountChallenge.findFirst({ where: {
-      userId: user.id, phone, purpose: 'walk-in', expiresAt: { gt: new Date() },
+      userId: user.id, phone, purpose: user.role === 'WALK_IN' ? 'staff-invite' : 'walk-in', expiresAt: { gt: new Date() },
     } })
     if (row && timingSafeEqual(Buffer.from(body.password), Buffer.from(deskPassword(row)))) firstLogin = row
   }

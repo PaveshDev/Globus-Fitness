@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside WhatsApp | Globus Fitness</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c0d0e;color:#f9f8f2;font:16px/1.55 system-ui,sans-serif}
+main{width:min(100% - 32px,1060px);margin:4vh auto}header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid #343638;padding-bottom:16px}
+a,strong,small{color:#f6ca65}a{text-decoration:none}small,header{font-size:12px;letter-spacing:.13em;font-weight:750;text-transform:uppercase}
+h1{font-size:clamp(28px,4vw,46px);line-height:1.1;letter-spacing:-.04em;margin:32px 0 20px}
+button{font:inherit;font-weight:600;font-size:14px;background:transparent;color:inherit;border:1px solid #535554;border-radius:6px;padding:10px 16px;cursor:pointer}
+button:hover,button:focus-visible,a:focus-visible{outline:2px solid #f6ca65;outline-offset:3px}
+[aria-pressed=true],#play{color:#101110;background:#f6ca65;border-color:#f6ca65}button:disabled{opacity:.45;cursor:default}
+article{display:grid;grid-template-columns:1fr 1.2fr;margin:22px 0 18px;border:1px solid #363738;border-radius:10px;overflow:hidden;background:#151617}
+section{padding:clamp(16px,3vw,34px)}
+.chat{background:#101917;display:flex;flex-direction:column;gap:18px}
+.chat small{color:#91e4bb}p{margin:0}#question,#reply{max-width:92%;padding:14px 17px;border-radius:12px 12px 12px 2px;background:#283330;white-space:pre-line}
+#question{align-self:end;background:#17513f;border-radius:12px 12px 2px}#waiting{color:#acbeb5;font-size:14px}
+ol{padding:0;list-style:none;margin:16px 0 0}li{position:relative;padding:0 0 14px 34px;color:#999}
+li:before{content:"";position:absolute;top:6px;left:0;border:2px solid #616463;width:10px;height:10px;border-radius:50%}
+li:not(:last-child):after{content:"";position:absolute;left:6px;top:21px;height:calc(100% - 16px);width:2px;background:#383a3b}
+li.done:before,li.done:after{background:#f6ca65;border-color:#f6ca65}
+li[aria-current]{color:#f6ca65;font-weight:700}li[aria-current]:before{background:#f6ca65;border-color:#f6ca65;animation:pulse 1.3s infinite}
+li p{color:#ebeae6;font-size:15px;font-weight:400;min-height:4.7em;margin-top:6px}
+footer span{margin-left:auto;color:#ccc;font-size:14px}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #f6ca6530}}
+@keyframes arrive{from{opacity:0;transform:translateY(6px)}}
+#reply,li p{animation:arrive .3s ease-out}
+@media(max-width:680px){article{grid-template-columns:1fr}main{margin:16px auto}nav{display:grid;grid-template-columns:1fr 1fr}button{padding:9px}h1{margin:20px 0}.chat{gap:10px}li p{min-height:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<main>
+<header><a href="/">GLOBUS FITNESS CLUB</a><span>Simulation · Sample data</span></header>
+<h1>Inside a WhatsApp reply</h1>
+<nav aria-label="Choose a conversation"></nav>
+<article>
+<section class="chat"><small>WhatsApp · Preview</small><p id="question"></p><p id="waiting">Processing…</p><p id="reply" hidden></p></section>
+<section><small>Behind the scenes</small><ol aria-live="polite"></ol></section>
+</article>
+<footer><button id="play">Pause</button><button id="back">Back</button><button id="next">Next</button><span id="count"></span></footer>
+</main>
+<script src="/agent-tour.js"></script>
+</html>

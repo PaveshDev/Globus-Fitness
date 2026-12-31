@@ -1,5 +1,6 @@
 import { memberFilter, hasMembership } from '../services/memberAccess.js'
-import { bank, baileys } from '../agents/config.js'
+import { eligible } from '../agents/providers/baileysProvider.js'
+import { bank, baileys, cfg } from '../agents/config.js'
 import { connection } from '../agents/providers/baileysConnection.js'
 import { audit, manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
@@ -118,6 +119,11 @@ async function lookupPhone(req, res, membersOnly) {
     select: { id: true, phone: true, name: true, role: !membersOnly, staffMemberSince: !membersOnly },
     orderBy: { phone: 'asc' }, take: 6,
   })
+  if (!membersOnly && local.length === 9 && matches[0]?.role === 'WALK_IN') {
+    matches[0].pendingSetup = !!await db.accountChallenge.count({
+      where: { userId: matches[0].id, purpose: { in: ['staff-invite', 'staff-setup'] } },
+    })
+  }
   res.json({ matches, complete: local.length === 9, phone })
 }
 
@@ -132,9 +138,9 @@ router.post('/fees', rateLimit(12, 15 * 60000, req => req.user.id), async (req, 
 router.post('/staff/lookup', searchLimit, (req, res) => lookupPhone(req, res, false))
 
 router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req, res) => {
-  const { phone: input, memberId, password, name, adminPassword, confirmed } = req.body || {}
+  const { phone: input, memberId, name, adminPassword, resend = false } = req.body || {}
   const phone = normalizePhone(input)
-  if (confirmed !== true || !phone || (memberId !== null && !isUuid(memberId)))
+  if (typeof resend !== 'boolean' || !phone || (memberId !== null && !isUuid(memberId)))
     throw httpError(400, 'Check the number and confirm walk-in access.')
   if (typeof adminPassword !== 'string' || !adminPassword || adminPassword.length > 128)
     throw httpError(400, 'Enter your administrator password.')
@@ -144,15 +150,17 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
   if (req.body.enroll !== undefined && typeof req.body.enroll !== 'boolean') throw httpError(400, 'Check the membership option.')
   const enroll = req.body.enroll === true
   const enrollOnly = enroll && memberId !== null
-  if (password === adminPassword) throw httpError(400, 'Choose a separate staff password.')
-  const valid = !enrollOnly && registration({ name: memberId ? 'Existing member' : name, phone, password })
-  const passwordHash = !enrollOnly && await hashPassword(valid.password)
+  if (resend && (!memberId || enroll)) throw httpError(400, 'Select a pending staff account.')
+  // No administrator-supplied password can be used to access the new account.
+  const initial = randomBytes(32).toString('base64url') + 'Aa1'
+  const valid = !memberId && registration({ name, phone, password: initial })
+  const passwordHash = !enrollOnly && !resend && await hashPassword(initial)
   const result = await serializable(async tx => {
     if (!await tx.user.count({ where: {
       id: req.user.id, role: 'ADMIN', passwordHash: actor.passwordHash,
       sessions: { some: { id: req.sessionId, expiresAt: { gt: new Date() } } },
     } })) throw httpError(403, 'Sign in again to assign staff.')
-    const existing = await tx.user.findUnique({ where: { phone }, select: { ...userSelect, passwordHash: true } })
+    const existing = await tx.user.findUnique({ where: { phone }, select: userSelect })
     if ((existing?.id ?? null) !== memberId)
       throw httpError(409, 'The registration changed. Look up this number again.')
     if (enrollOnly) {
@@ -166,12 +174,23 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
       await audit(tx, 0, 'staff.member.enrolled', user.id, req.user.id)
       return { user, enrolled: true }
     }
-    if (existing && existing.role !== 'MEMBER')
+    if (resend) {
+      const pending = await tx.accountChallenge.findFirst({ where: {
+        userId: memberId, phone, purpose: { in: ['staff-invite', 'staff-setup'] },
+      } })
+      if (existing.role !== 'WALK_IN' || !pending) throw httpError(409, 'No pending staff invitation.')
+      if (pending.purpose === 'staff-setup' && pending.expiresAt > new Date())
+        throw httpError(409, 'Password setup is already in progress.')
+      if (Date.now() - pending.createdAt.getTime() < 60000)
+        throw httpError(429, 'Wait one minute before resending the code.')
+    } else if (existing && existing.role !== 'MEMBER') {
       throw httpError(409, 'This number already has staff access.')
-    if (existing && await verifyPassword(password, existing.passwordHash))
-      throw httpError(400, 'Choose a new password for the staff account.')
+    }
+    if (!cfg.ENABLE_BACKGROUND_WORKERS || !eligible(phone) || !connection.connected() ||
+        await tx.agentControl.count({ where: { paused: true, agent: { in: [0, 1, 8] } } }))
+      throw httpError(422, 'Connect WhatsApp and resume messaging and account recovery before inviting staff.')
     const data = { role: 'WALK_IN', passwordHash, staffMemberSince: existing?.createdAt ?? (enroll ? new Date() : null) }
-    const user = existing
+    const user = resend ? existing : existing
       ? await tx.user.update({ where: { id: memberId, role: 'MEMBER', phone }, data, select: userSelect })
       : await tx.user.create({ data: { ...data, name: valid.name, phone }, select: userSelect })
     if (existing) {
@@ -179,9 +198,14 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
       await tx.accountChallenge.deleteMany({ where: { userId: user.id } })
     }
     if (enroll) await registered(tx, user, true, null, true)
-    await audit(tx, 0, 'staff.walk-in.assigned', user.id, req.user.id)
-    const job = baileys && await queueSecurityMessage(tx, user.id, 'staff-welcome')
-    return { user, queued: job && job.state === 'pending' }
+    await audit(tx, 0, resend ? 'staff.invite.resent' : 'staff.walk-in.assigned', user.id, req.user.id)
+    const invite = await tx.accountChallenge.create({ data: {
+      id: randomUUID(), userId: user.id, phone, purpose: 'staff-invite',
+      expiresAt: new Date(Date.now() + 15 * 60000),
+    } })
+    const job = await queueSecurityMessage(tx, user.id, 'staff-welcome', invite.id)
+    if (job.state !== 'pending') throw httpError(409, 'Unable to queue staff invitation.')
+    return { user, queued: true }
   })
   res.status(memberId ? 200 : 201).json(result)
 })

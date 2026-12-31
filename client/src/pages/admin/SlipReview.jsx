@@ -100,7 +100,7 @@ function ReviewItem({ payment, refresh }) {
         </dl> : <p>{receipt ? 'No AI reading available yet. Check the original manually.' : 'Check the transaction in the payment gateway.'}</p>}
         {receipt && <div className="field-group">
           <label htmlFor="verified-reference">Verified bank reference</label>
-          <input id="verified-reference" value={reference} autoComplete="off" disabled={busy} maxLength={100}
+          <input id="verified-reference" placeholder="Enter bank transaction ID" value={reference} autoComplete="off" disabled={busy} maxLength={100}
             onChange={e => setReference(e.target.value)} aria-describedby="reference-help" />
           <small id="reference-help">Enter the unique transaction ID from the gym’s bank statement. Check the payer and amount independently. Never rely on the AI reading alone.</small>
           {reference && !valid && <p role="alert">Use at least 3 letters or digits. Spaces, dots, slashes, underscores and hyphens are allowed.</p>}

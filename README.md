@@ -1,6 +1,58 @@
-# Globus Fitness
+# Globus Fitness Club
 
-See the [agent setup and release checklist](server/AGENTS-README.md) before applying migrations, enabling GroqCloud or configuring WhatsApp. Agent workers, messaging, real OCR and destructive cleanup default to off.
+Globus Fitness connects the [club website](https://globus-fitness.vercel.app/), front desk and WhatsApp to one membership record. Members can join, submit a transfer receipt, check coverage and ask questions by text or voice. Staff record cash sales. The club administrator verifies bank transfers, manages prices and assigns staff access.
+
+[![Animated path from a WhatsApp voice note through transcription and schedule lookup to a reply](client/public/agent-preview.svg)](https://globus-fitness.vercel.app/agent-tour.html)
+
+**[Open the interactive WhatsApp walkthrough](https://globus-fitness.vercel.app/agent-tour.html)** · [Run locally](#local-development) · [Agent configuration](server/AGENTS-README.md) · [WhatsApp pairing](BAILEYS_SETUP.md)
+
+Choose **Voice note**, **Receipt**, **Fitness tips** or **Staff login**. Pause, move one step at a time or replay the conversation. The walkthrough uses fictional examples and makes no account, messaging or model requests. GitHub displays the preview. The controls run on the website.
+
+## From a message to a reply
+
+A member asks “Nalaiki gym open panratha?” on Saturday. The voice agent turns the note into text. The concierge resolves “tomorrow” in Sri Lanka, checks the Sunday closure and replies in Tamil with Monday’s hours. A question about an individual payment follows a different path and uses the sender’s own records.
+
+| Component | Responsibility |
+| --- | --- |
+| [WhatsApp intake](server/src/agents/whatsapp.js) | Match the sender, check timestamps and consent, and deduplicate inbound messages. |
+| [Supervisor](server/src/agents/supervisor.js) and [worker](server/src/agents/worker.js) | Queue jobs in PostgreSQL, enforce pauses, track delivery and run scheduled work. |
+| [Voice agent](server/src/agents/voice.js) | Validate short recordings and transcribe eligible notes using Whisper. |
+| [Concierge](server/src/agents/concierge.js) | Combine recent context, club hours, current fees and account data. Route eligible fitness questions to [coaching](server/src/agents/fitness.js). |
+| [Receipt review](server/src/agents/receipts.js) and billing | Check uploaded evidence and flag discrepancies. An administrator checks the actual deposit before approving a transfer. |
+| Admission watchdog, renewals and overdue accounts | Check deadlines, send eligible reminders and flag overdue plans for follow-up. |
+| [Group onboarding](server/src/agents/groupOnboarding.js) | Check admission, coverage and participation before adding a member or offering an invitation. |
+| [Account recovery](server/src/agents/accountRecovery.js) | Deliver verification codes and staff invitations without putting reusable passwords into messages. |
+
+The language model can help interpret a question or suggest budget-friendly Sri Lankan meals. The server checks admission and current paid coverage before providing fitness coaching. Model output cannot approve a payment or grant a role.
+
+## Using the dashboards
+
+| Role | Where to go | What to do |
+| --- | --- | --- |
+| Member | `/member` | View membership dates, upload a receipt and review personal payments. |
+| Walk-in staff | `/admin` | Register visitors, find a member by phone and record admission, renewal or day-pass cash. Another cashier must record the staff member’s own payment. |
+| Staff with membership | **Front desk** / **My membership** | Switch areas with one login. Personal enrollment and work permissions remain separate. |
+| Club administrator | `/admin` | Review slips, reconcile walk-in cash, manage fees, assign staff and monitor WhatsApp. |
+
+### Staff invitations
+
+1. Open **Manage walk-in staff**. Select **New staff** or find an **Existing account** by phone. Gym enrollment is optional. Promotion preserves existing membership history and signs out previous sessions.
+2. Check the number and enter your administrator password. The account recovery worker queues a WhatsApp welcome with a single-use login code.
+3. The recipient signs in with the phone number and code within 15 minutes. The setup session permits password creation only. After saving, sign in again with the new password.
+4. For a missing or expired invitation, check the WhatsApp connection and worker status. Look up the account under **Existing account** and choose **Resend one-time code**. Reissuing invalidates the earlier code. Active setup sessions must finish or expire first.
+
+### Payments
+
+The one-time LKR 2,500 admission covers the first 30 days from membership registration. The administrator sets the monthly and day-pass prices in **Manage fees**. New quotes use the saved rates. Existing payments retain their recorded amounts.
+
+For a bank transfer, compare the original receipt, payer and amount with the club’s bank statement. Enter the statement transaction ID in **Slip review → Verified bank reference** and confirm the decision. Investigate conflicting details before approval. A pending receipt does not activate coverage.
+
+## Project map
+
+- [client/src](client/src) holds the React 19 and Vite site, authentication forms and dashboards.
+- [server/src/routes](server/src/routes) exposes the Express 5 API. [Services](server/src/services) implement accounts, fees and payment rules.
+- [server/prisma](server/prisma) contains the Prisma 7 PostgreSQL schema, migrations and seeds.
+- [server/test](server/test) contains unit and integration tests. [client/public](client/public) contains the standalone walkthrough.
 
 ### WhatsApp voice notes
 
@@ -10,50 +62,27 @@ The queue holds an encrypted, sender-bound download reference until claimed. Job
 
 Each member can submit four notes per five minutes and use up to twelve transcription attempts per rolling day. The worker also caps attempts at eight per minute and uses the configured daily request limit separately for Whisper. The admin usage count includes reservations before downloading. Audio does not consume the chat token budget. Unclear speech, service failures and limits prompt a typed question. Repeated excess requests are ignored.
 
-React 19 + Vite frontend, Node.js 24 + Express 5 API, and Neon PostgreSQL through Prisma 7. Existing gym photos, pricing, public pages, WhatsApp contact links, and jersey presentation are preserved.
-
-## Implemented
-
-- Diet plans default to inexpensive Sri Lankan staples and seasonal produce. The concierge suggests substitutions and does not claim to know current market prices.
-
-- WhatsApp fitness coaching requires approved admission and unexpired coverage in the sender’s payment environment. The agent checks access before using Groq and again at delivery. It handles meal plans, training, fat loss and muscle gain in English, Sinhala, Tamil and Singlish. Short follow-ups use recent goal and preference tags. General fitness advice uses the existing Groq limits and privacy settings. The model receives the filtered question and preferences, without account records or payment history.
-
-- Registration saves a name, unique normalized Sri Lankan phone number and salted scrypt password hash. Account IDs remain stable when members verify a new phone number.
-- Run `npm run db:migrate --workspace server` and `npm run prisma:generate` before starting the updated API. Migration `202612300001_member_recovery` preserves legacy NIC values while making the column optional.
-- Member password recovery and phone changes use the Account recovery agent with a connected Baileys worker. Test mode sends only to allowlisted numbers. Codes expire in five minutes, allow five attempts and grant no general account access. Password resets revoke every session. Profile password or phone changes revoke other sessions. Passwords are never included in security notifications.
-- Login uses an HttpOnly, SameSite cookie with a one-day signed token and a database session. Logout revokes the session. Production cookies require HTTPS.
-- Members can view their profile and their own payment history. Admission must be paid first; membership checkout stays locked until an admin confirms sending the admission notification on WhatsApp. Admins can view paginated member, admission, and payment records.
-- All 13 original photos in `Image/` are uploaded as actual binary files to Cloudinary. The frontend loads the verified originals directly from Cloudinary using `client/src/data/imageManifest.json`. PostgreSQL keeps asset IDs, public IDs, delivery URLs, filenames, MIME types, SHA-256 checksums, and sizes. Legacy database bytes are cleared only after downloading and verifying the Cloudinary original. The originals are kept for image sync and integration tests. Generated screenshots, build output, and dependency assets are not imported.
-- Five database payment options use the supplied prices: admission LKR 2,500; monthly LKR 2,500; 3 months LKR 7,000; 6 months LKR 12,000; annual LKR 25,000. Admission is a separate payment.
-- PayHere checkout creates a pending order with a server-selected price. Signed notifications verify merchant, amount, currency, and order before updating payment status. Duplicate notifications are idempotent; late callbacks cannot downgrade paid or charged-back records.
-- Payment records retain billing name/email/address/city, amount in integer minor units, currency, description, gateway reference, sandbox flag, status, and timestamps. Raw card details, CVV, passwords, and merchant secrets are never returned or stored in payment records.
-
-PayHere is prepared but **not activated** until merchant credentials and a public callback URL are configured. No account is automatically made an administrator. Recurring billing and refund automation are outside this implementation.
-
 ## Local development
 
-Requirements: Node.js 24+ and npm 11+.
-
-The supplied Neon connection and a generated JWT secret have been configured locally in ignored `server/.env`. For a fresh checkout, copy `server/.env.example` to `server/.env`, supply the Neon URL, and generate a random JWT secret (at least 32 characters). Never put secrets in frontend `VITE_` variables.
+Use Node.js 24+, npm 11+ and a dedicated PostgreSQL database. Copy [server/.env.example](server/.env.example) to `server/.env`. Set `DATABASE_URL`, a matching `DIRECT_URL` if needed, `CLIENT_ORIGIN` and a random `JWT_SECRET` of at least 32 characters. Keep credentials outside Git and out of browser-visible `VITE_` variables. Leave live messaging, AI and destructive cleanup disabled during setup.
 
 ```sh
-npm install
-npm run db:setup
+npm ci
+npm run prisma:generate
+npm run db:migrate --workspace server
+node --env-file=server/.env server/scripts/seed-plans.js
 npm run dev
 ```
 
-`db:setup` generates Prisma Client, applies committed migrations without resetting the database, and seeds plans/images. The image seed needs the server Cloudinary credentials below. Rerunning it preserves users, payments, existing plan prices, and unchanged cloud assets. Changed original photos receive new content-based asset IDs; existing cloud assets are never overwritten or deleted.
+Open [the website](http://localhost:5173/) or [the agent walkthrough](http://localhost:5173/agent-tour.html). Vite proxies `/api` to Express on port 5000. Check [liveness](http://localhost:5000/api/health) and [database readiness](http://localhost:5000/api/ready).
 
-- Frontend: http://localhost:5173
-- API liveness: http://localhost:5000/api/health
-- Database readiness: http://localhost:5000/api/ready
-- Vite proxies `/api` to Express on port 5000.
+For a full image seed with Cloudinary configured, use `npm run db:setup`. To bootstrap an administrator, register a controlled account and run `npm run admin:promote --workspace server -- <phone>` with its registered number. Keep that command restricted to trusted operators.
 
 ## Cloudinary image storage
 
-The actual image files are already uploaded to your Cloudinary account. URLs are the browser's addresses for retrieving those files, not a substitute for uploading them.
+Use Cloudinary for the original gym photos and delivery URLs.
 
-Keep the upload credentials in ignored `server/.env` or the deployment secret store:
+Keep the upload credentials in the ignored `server/.env` file or deployment secret store.
 
 ```dotenv
 CLOUDINARY_CLOUD_NAME=
@@ -61,9 +90,9 @@ CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
 ```
 
-The local values are configured. Never add the API secret to React, `VITE_` configuration, or the public image manifest. Uploads use authenticated multipart requests from Node.js with the original binary file attached; no unsigned upload preset is needed.
+Only the server needs the upload secret. It sends the original binary file in an authenticated multipart request.
 
-To add or replace a project image, put the original file in `Image/`, then run:
+Place the original file in `Image/` and run the sync and build commands.
 
 ```sh
 npm run images:sync --workspace server
@@ -76,9 +105,9 @@ At runtime the deployed frontend reads images directly from Cloudinary's HTTPS C
 
 ## Enable PayHere Lite
 
-PayHere Lite supports one-time checkout; each membership payment is initiated separately. Create a PayHere merchant account and register the frontend domain under **Integrations**. Obtain the Merchant ID and domain-specific Merchant Secret. Use a separate sandbox account/integration for testing.
+Each PayHere checkout covers one payment. Create a PayHere merchant account and register the frontend domain under **Integrations**. Obtain the Merchant ID and domain-specific Merchant Secret. Use a separate sandbox account/integration for testing.
 
-Set these values in `server/.env` or deployment secret storage:
+Configure these settings in `server/.env` or deployment secret storage.
 
 ```dotenv
 PAYHERE_MERCHANT_ID=
@@ -88,37 +117,11 @@ PUBLIC_API_URL=https://your-api-domain.example
 CLIENT_ORIGIN=https://your-frontend-domain.example
 ```
 
-`PUBLIC_API_URL` is the public HTTPS API origin, without `/api`. PayHere must reach `POST /api/payments/payhere/notify`; localhost alone cannot receive their callbacks. The browser is redirected to PayHere's hosted checkout and returns to `/member/payments`. A return redirect never marks a payment paid: the server notification is authoritative. History polls for up to one minute after return and has a manual refresh button.
+`PUBLIC_API_URL` is the public HTTPS API origin, without `/api`. PayHere needs a publicly reachable `POST /api/payments/payhere/notify` endpoint. The browser is redirected to PayHere's hosted checkout and returns to `/member/payments`. The server verifies the signed notification before recording payment. History polls for up to one minute after return and has a manual refresh button.
 
 Test successful, failed, cancelled, and delayed notifications with your real sandbox integration. Once merchant/domain approval and sandbox testing are complete, use the live integration credentials and set `PAYHERE_SANDBOX=false`. Existing sandbox records remain clearly marked. Changing environments does not turn test payments into live payments.
 
-Billing fields and the payment-plan selector remain editable while merchant configuration is missing. Only the checkout button stays disabled, and keyboard/programmatic form submission cannot start a payment until PayHere is configured. Details are saved when checkout starts, not while typing. No merchant account, public tunnel, external deployment, or real payment has been created by this implementation.
-
-Provider references: [Checkout API](https://support.payhere.lk/api-&-mobile-sdk/checkout-api), [sandbox testing](https://support.payhere.lk/sandbox-and-testing), [current pricing](https://payhere.lk/fees/).
-
-## Administrator access
-
-Register your own account, then promote that exact registered phone number from a trusted terminal:
-
-```sh
-npm run admin:promote --workspace server -- 0771234567
-```
-
-Reload the app and open `/admin`. The registration API ignores submitted roles and always creates a member. There is no public role-change endpoint and no default admin password.
-
-## Admission-first membership policy
-
-1. A newly registered member can select only **Admission fee — LKR 2,500**. Billing fields remain editable while PayHere setup is pending; checkout still requires configured gateway credentials.
-2. A verified successful admission payment changes the member's status to **Awaiting admin confirmation**. No membership plans are offered, and repeat admission checkout is blocked.
-3. In **Administration → Admissions**, the admin reviews the paid admission and opens a WhatsApp draft addressed to the member's registered number. The admin reviews and sends the message in WhatsApp.
-4. After sending, the admin ticks **I sent the admission confirmation on WhatsApp** and selects **Confirm notification & unlock**. This records the admin ID and notification-confirmation time against that paid admission. Opening the draft alone never changes account access.
-5. The member can then select monthly, quarterly, half-year, or annual membership payments. Admission is no longer offered. The member page checks for approval while awaiting confirmation and provides a manual refresh button.
-
-The app records the admin's confirmation of sending; it does not claim to verify WhatsApp delivery or send messages automatically. No WhatsApp Business API credentials are configured. Only successful admission payments can be approved. Pending, failed, cancelled, and charged-back admissions do not qualify. A chargeback removes the eligibility of that admission even if it was previously approved. Sandbox approvals apply only to sandbox checkout and cannot unlock live membership payments.
-
-The server independently enforces this rule, including on resumed checkouts. Frontend changes or forged approval fields cannot bypass it. Approval retries preserve the original admin/time. Existing members without a paid, approved admission must complete the same steps; no accounts are automatically grandfathered in.
-
-## API
+## API guide
 
 | Endpoint | Access / purpose |
 | --- | --- |
@@ -135,11 +138,14 @@ The server independently enforces this rule, including on resumed checkouts. Fro
 | `GET /api/admin/members?page=1` | Admin-only member list |
 | `GET /api/admin/payments?page=1` | Admin-only payment list |
 | `GET /api/admin/admissions?page=1` | Admin-only paid admissions and notification audit records |
-| `POST /api/admin/admissions/:paymentId/confirm-notification` | Admin attests `{ "notified": true }` after sending WhatsApp; unlocks eligible membership payments |
+| `POST /api/admin/admissions/:paymentId/confirm-notification` | Admin attests `{ "notified": true }` after sending the confirmation in the manual admission workflow |
+| `GET /api/payments/fees` | Public monthly and day-pass prices |
+| `POST /api/admin/fees` | Admin price update with password and previous prices |
+| `POST /api/admin/staff/lookup`, `POST /api/admin/staff` | Admin account lookup, staff invitation, enrollment and resend |
+| `POST /api/admin/members/cash` | Staff or administrator cash entry |
+| `POST /api/auth/profile/password` | Authenticated password change or session-bound first setup |
 
-App mutations require `X-Requested-With: GlobusFitness`, cookies, and an allowed Origin when present. The signed PayHere callback is exempt from browser CSRF checks. Login/registration and checkout have per-process rate limits. For multiple API instances, use a shared rate limiter; configure proxy trust only for a known trusted proxy topology.
-
-## Verification
+## Verification and release
 
 ```sh
 npm run lint
@@ -149,16 +155,6 @@ npm test
 npm run test:integration
 ```
 
-Unit tests cover phone normalization, validation, password hashing, checkout input filtering, Cloudinary request signing, binary uploads, delivery URL validation, and mismatched download rejection. Integration tests require the configured migrated Neon database and uploaded Cloudinary images; they create disposable test accounts and sandbox-labelled orders, exercise the real Express API and PostgreSQL persistence, and remove only their own fixtures in `finally`. Gateway callbacks are simulated and never contact PayHere or charge money. Image checks download existing Cloudinary originals without creating or deleting cloud assets.
+Use an isolated, freshly migrated database for integration tests. Set `NODE_ENV=test` and point both database URLs at `127.0.0.1` with database name `globus_agents_test`. Seed plans first. Some suites skip when these safeguards are absent. Check skipped counts. The Baileys integration suite simulates the WhatsApp connection and checks the staff invitation, session restrictions, cash permissions and payment workflow. The JavaScript project has no separate type-check script.
 
-Integration coverage includes authorization, CSRF, duplicate accounts, Cloudinary redirects, original image byte/checksum equality and CDN caching, price tampering, checkout idempotency, invalid notification signatures/amounts/currencies, duplicate and out-of-order notifications, member record isolation, admin permissions, and session revocation. Live PayHere processing remains unverified until merchant setup is supplied.
-
-Admission integration tests additionally cover forged eligibility fields, all locked membership plans, failed/cancelled payments, waiting after successful payment, repeated admission rejection, explicit admin attestation, audit idempotency, member isolation, sandbox/live separation, chargebacks, and rechecking old checkouts. Gateway callbacks are simulated; tests do not send WhatsApp messages.
-
-The project is JavaScript/JSX and has no separate TypeScript checking script. Prisma-generated TypeScript runs through Node 24 native type stripping. Browser verification uses Playwright at mobile, tablet, and desktop sizes. Screenshots are local artifacts under ignored `.playwright-mcp/`.
-
-## Production
-
-For the already configured database and uploaded images, run `npm run prisma:generate`, `npm run db:migrate --workspace server`, and `npm run build`, then start Express with `NODE_ENV=production` and `npm start`. Re-uploading images during each deployment is unnecessary. For a new database/account, run `npm run db:setup` first with the original files and upload credentials available. Express serves `client/dist`, handles React route reloads, and retains JSON API 404s. Put the service behind HTTPS and set `CLIENT_ORIGIN` to the exact browser origin. The supported production arrangement serves frontend and API on the same site so SameSite cookies work. Store secrets in deployment environment variables and retain Neon certificate verification. Database and Cloudinary API credentials are server-only.
-
-Public WhatsApp contact remains configured by `VITE_ADMIN_WHATSAPP_NUMBER`. Links open drafts for visitors to review; the app never sends WhatsApp messages automatically. The jersey sizing guide remains provisional until supplier measurements are confirmed.
+For deployment, generate Prisma Client, apply migrations, build the site and start Express with `npm start`. Set the exact HTTPS client origin, keep database certificate verification enabled and proxy `/api` through the site origin. Check readiness, WhatsApp connection and worker health after restart. Follow the [agent release checklist](server/AGENTS-README.md) before enabling external processing or live delivery.

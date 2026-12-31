@@ -25,7 +25,7 @@ test(
       WHATSAPP_LIVE_SEND_ENABLED: 'false',
       BAILEYS_SESSION_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
       BAILEYS_SESSION_ID: id,
-      BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid, newStaff, promote].join(','),
+      BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid, newStaff, promote, '9475' + phone.slice(4)].join(','),
       BAILEYS_MAX_MESSAGES_PER_MINUTE: '30',
       ENABLE_BACKGROUND_WORKERS: 'false',
       AI_ENABLED: 'false',
@@ -547,20 +547,40 @@ test(
       const lookup = '/admin/staff/lookup'
       const assign = '/admin/staff'
       const password = randomUUID() + 'Aa1'
-      const fields = { confirmed: true, phone: promote, memberId: candidate.id, adminPassword, password, role: 'ADMIN' }
+      cfg.ENABLE_BACKGROUND_WORKERS = true
+      const fields = { phone: promote, memberId: candidate.id, adminPassword, role: 'ADMIN' }
+      async function activate(number) {
+        await drain()
+        const greeting = sent.find(m => m.jid === number + '@s.whatsapp.net' && m.content.text.includes('walk-in staff access'))
+        const code = greeting?.content.text.match(/GF-[A-Za-z0-9_-]{16}/)?.[0]
+        assert.ok(code)
+        const signIn = () => post('/auth/login', { phone: number, password: code })
+        const temp = await signIn()
+        assert.equal(temp.status, 200)
+        const session = temp.headers.get('set-cookie').split(';')[0]
+        assert.equal((await temp.json()).user.firstLogin, true)
+        assert.equal((await (await get('/auth/me', session)).json()).user.firstLogin, true)
+        assert.equal((await signIn()).status, 401)
+        assert.equal((await post('/admin/members/lookup', { phone }, session)).status, 403)
+        assert.equal((await get('/payments/options', session)).status, 403)
+        const setup = p => post('/auth/profile/password', { password: p, firstLogin: true }, session)
+        assert.equal((await setup(code)).status, 400)
+        assert.equal((await setup(password)).status, 204)
+        assert.equal((await get('/auth/me', session)).status, 401)
+      }
       assert.equal((await post(lookup, { phone: promote }, user.cookie)).status, 403)
       assert.equal((await post(assign, fields, user.cookie)).status, 403)
       const found = await (await post(lookup, { phone: '0' + promote.slice(2) }, admin.cookie)).json()
       assert.equal(found.matches[0].id, candidate.id)
       assert.equal(found.matches[0].passwordHash, undefined)
       assert.equal((await post(assign, { ...fields, adminPassword: password }, admin.cookie)).status, 403)
-      assert.equal((await post(assign, { ...fields, memberId: admin.id }, admin.cookie)).status, 409)
       assert.equal((await post(assign, { ...fields, memberId: admin.id, phone: admin.phone }, admin.cookie)).status, 409)
       const promoted = await post(assign, fields, admin.cookie)
       assert.equal(promoted.status, 200)
       assert.equal((await promoted.json()).user.role, 'WALK_IN')
       assert.equal((await get('/auth/me', candidate.cookie)).status, 401)
       assert.equal((await post(assign, fields, admin.cookie)).status, 409)
+      await activate(promote)
       const staffLogin = await post('/auth/login', { phone: promote, password })
       assert.equal(staffLogin.status, 200)
       const staffCookie = staffLogin.headers.get('set-cookie').split(';')[0]
@@ -590,6 +610,7 @@ test(
         assert.ok(!greetings[0].content.text.includes(password))
       }
       const enrollment = { confirmed: true, enroll: true, phone: newStaff, memberId: account.user.id, adminPassword }
+      await activate(newStaff)
       const login = await post('/auth/login', { phone: newStaff, password })
       const desk = login.headers.get('set-cookie').split(';')[0]
       assert.equal((await get('/payments/options', desk)).status, 403)
@@ -606,6 +627,10 @@ test(
       assert.equal(both.status, 201)
       const dual = (await both.json()).user
       assert.ok(dual.staffMemberSince)
+      const replacement = { memberId: dual.id, phone: dual.phone, adminPassword, resend: true }
+      assert.equal((await post(assign, replacement, admin.cookie)).status, 429)
+      await db.accountChallenge.updateMany({ where: { userId: dual.id }, data: { createdAt: new Date(0), expiresAt: new Date(0) } })
+      assert.equal((await post(assign, replacement, admin.cookie)).status, 200)
       assert.equal(await db.payment.count({ where: { userId: dual.id } }), 0)
       await drain()
       let attempts = 0

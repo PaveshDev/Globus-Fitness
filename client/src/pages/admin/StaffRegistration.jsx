@@ -42,8 +42,9 @@ function StaffForm({ busy, setBusy, refresh, close }) {
   const [result, setResult] = useState(null)
   const lookup = usePhoneLookup(phone, true)
   const member = lookup.selected
-  const enrollOnly = member?.role === 'WALK_IN' && !member.staffMemberSince
-  const allowed = lookup.complete && (creating ? !member : member?.role === 'MEMBER' || enrollOnly)
+  const resend = !!member?.pendingSetup
+  const enrollOnly = !resend && member?.role === 'WALK_IN' && !member.staffMemberSince
+  const allowed = lookup.complete && (creating ? !member : member?.role === 'MEMBER' || enrollOnly || resend)
 
   function changeMode(next) {
     if (next !== creating) setIncludeMembership(false)
@@ -59,8 +60,8 @@ function StaffForm({ busy, setBusy, refresh, close }) {
     setError('')
     try {
       const data = await api('/admin/staff', { method: 'POST', body: {
-        enroll: enrollOnly || fields.has('enroll'), memberId: member?.id ?? null, phone, name: fields.get('name'), password: fields.get('password'),
-        adminPassword: fields.get('adminPassword'), confirmed: fields.has('confirmed'),
+        enroll: enrollOnly || fields.has('enroll'), memberId: member?.id ?? null, phone, name: fields.get('name'), resend,
+        adminPassword: fields.get('adminPassword'),
       } })
       setResult(data)
       refresh()
@@ -79,7 +80,7 @@ function StaffForm({ busy, setBusy, refresh, close }) {
     <p role="status">{result.user.name} now has walk-in staff access. {result.queued
       ? 'The WhatsApp welcome is queued.' : 'WhatsApp is unavailable. The welcome was not queued.'}</p>
     {result.user.staffMemberSince && <p>Use My membership to manage personal payments with the same login.</p>}
-    <p>Share the new staff password privately. It isn’t included in the welcome message.</p>
+    <p>After signing in with the WhatsApp code, staff set their own password. To resend, look up the number under Existing account.</p>
     <button type="button" className="button button-primary" onClick={close}>Done</button>
   </div>
 
@@ -94,8 +95,8 @@ function StaffForm({ busy, setBusy, refresh, close }) {
     </div>
     {!creating && <p className="modal-description">Find a member to add staff access, or find a staff account to add gym membership.</p>}
     <PhoneLookup staff creating={creating} lookup={lookup} value={phone} disabled={busy} onChange={value => { setPhone(value); setIncludeMembership(false); setError('') }} />
-    {creating && (member?.role === 'MEMBER' || enrollOnly) && <button type="button" className="button button-outline" onClick={() => changeMode(false)}>
-      {enrollOnly ? 'Add gym membership' : 'Use this existing member'}
+    {creating && (member?.role === 'MEMBER' || enrollOnly || resend) && <button type="button" className="button button-outline" onClick={() => changeMode(false)}>
+      {resend ? 'Manage pending invitation' : enrollOnly ? 'Add gym membership' : 'Use this existing member'}
     </button>}
     {!creating && lookup.complete && !member && <button type="button" className="button button-outline" onClick={() => changeMode(true)}>
       Register as new staff
@@ -103,23 +104,19 @@ function StaffForm({ busy, setBusy, refresh, close }) {
     {(creating ? !member : allowed) && <div className="walkin-modal-form" key={member?.id ?? 'new'}>
       {creating ? <label className="field-group">Full name
           <input name="name" required minLength={2} maxLength={120} disabled={busy} autoComplete="off" />
-        </label> : !enrollOnly && <p className="modal-description">Membership and payment history stay intact. All devices will sign out. The new password opens both areas.</p>}
+        </label> : !resend && !enrollOnly && <p className="modal-description">Membership and payment history stay intact. All devices will sign out. The new password opens both areas.</p>}
       {creating && <label className="walkin-option"><input type="checkbox" name="enroll" checked={includeMembership} onChange={e => setIncludeMembership(e.target.checked)} disabled={busy} />
         Also register as a gym member. The first 30 days start today. Rs. 2,500 admission is payable separately.</label>}
       {enrollOnly && <p className="modal-description">Keep the same login. The first 30 days start today. Rs. 2,500 admission is payable separately.</p>}
-      {!enrollOnly && <label className="field-group">New staff password
-        <input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required disabled={busy} />
-        <small>Use at least 8 characters with uppercase, lowercase and a number.</small>
-      </label>}
+
       <label className="field-group">Your administrator password
         <input name="adminPassword" type="password" autoComplete="current-password" maxLength={128} required disabled={busy} />
       </label>
-      <label className="walkin-option"><input key={phone + includeMembership} type="checkbox" required name="confirmed" disabled={!allowed || busy} />
-        I verified this number. {enrollOnly ? 'Register membership' : includeMembership ? 'Assign staff access and register membership' : 'Assign walk-in access'} and send a WhatsApp welcome.</label>
+      {!enrollOnly && <p className="modal-description">Check the WhatsApp number before sending. The one-time code expires in 15 minutes. Staff choose their own password.</p>}
     </div>}
     {error && <p role="alert" className="form-status error">{error}</p>}
     <button type="submit" className="button button-primary" disabled={!allowed || busy}>
-      {busy ? 'Assigning…' : enrollOnly ? 'Add gym membership' : creating ? 'Register and assign staff' : 'Assign walk-in role'}
+      {busy ? 'Saving…' : resend ? 'Resend one-time code' : enrollOnly ? 'Add gym membership' : creating ? 'Register and assign staff' : 'Assign walk-in role'}
     </button>
   </form>
 }

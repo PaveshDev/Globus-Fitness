@@ -28,7 +28,7 @@ router.post('/recovery/reset', rateLimit(10), async (req, res) => {
   res.sendStatus(204)
 })
 router.use('/profile', requireAuth, (req, res, next) => {
-  if (req.user.role === 'WALK_IN' && req.user.staffMemberSince && req.path === '/password') return next()
+  if (req.user.role === 'WALK_IN' && (req.user.staffMemberSince || req.firstLogin) && req.path === '/password') return next()
   if (req.user.role !== 'MEMBER') return res.status(403).json({ message: 'Members only.' })
   next()
 })
@@ -37,6 +37,7 @@ router.post('/profile/phone/request', requestLimit, numberLimit, async (req, res
 router.post('/profile/phone/verify', codeLimit, async (req, res) => res.json(await verifyCode(req, 'phone')))
 router.post('/profile/password', rateLimit(8), async (req, res) => {
   await changePassword(req, false)
+  if (req.firstLogin && req.user.role === 'WALK_IN') res.clearCookie(cookieName, cookieOptions)
   res.sendStatus(204)
 })
 router.post('/logout', requireAuth, async (req, res) => {

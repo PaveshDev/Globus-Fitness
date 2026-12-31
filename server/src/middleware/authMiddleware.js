@@ -19,6 +19,17 @@ export async function requireAuth(req, _res, next) {
   req.user = session.user
   req.sessionId = session.id
   req.firstLogin = payload.firstLogin === true
+  if (req.firstLogin && req.user.role === 'WALK_IN') {
+    const path = req.originalUrl.split('?')[0]
+    if (path !== '/api/auth/logout') {
+      if (!['/api/auth/me', '/api/auth/profile/password'].includes(path))
+        throw httpError(403, 'Set your staff password before using this account.')
+      if (!await db.accountChallenge.count({ where: {
+        userId: req.user.id, purpose: 'staff-setup', sessionId: req.sessionId,
+        phone: req.user.phone, expiresAt: { gt: new Date() },
+      } })) throw httpError(401, 'Setup expired. Ask the administrator for a new code.')
+    }
+  }
   next()
 }
 
