@@ -362,6 +362,37 @@ test(
       const preview = await ask(unpaid, question)
       assert.match(preview, /Monthly membership · LKR 3,000/)
       assert.doesNotMatch(preview, /Reply with|Test bank/)
+      const oldFees = { monthly: 3000, 'day-pass': 150 }
+      const newFees = { monthly: 3450, 'day-pass': 225 }
+      const update = (fees, previous = oldFees, session = admin.cookie, secret = adminPassword) =>
+        post('/admin/fees', { fees, previous, adminPassword: secret }, session)
+      assert.equal((await update(newFees, oldFees, user.cookie)).status, 403)
+      assert.equal((await update(newFees, oldFees, admin.cookie, randomUUID())).status, 403)
+      for (const value of [0, -1, 1.5, '150', 21474837]) {
+        assert.equal((await update({ ...newFees, monthly: value })).status, 400)
+      }
+      assert.equal((await update({ ...newFees, admission: 100 })).status, 400)
+      const paidProfile = await db.agentMembership.findFirst({ where: { userId: user.id, sandbox: true } })
+      await enqueue(db, 1, 'send', 'check-fee', user.id, {
+        type: 'renewal', plan: { id: 'monthly', amountMinor: 300000 }, coverage: 'Test coverage',
+        expiry: paidProfile.expiry.toISOString(),
+      })
+      assert.equal((await update(newFees)).status, 200)
+      try {
+        assert.deepEqual(await (await get('/payments/fees', '')).json(), newFees)
+        assert.equal((await update(oldFees)).status, 409)
+        assert.equal((await post('/admin/members/cash', { planId: 'day-pass', confirmed: true,
+          amountMinor: 15000, idempotencyKey: randomUUID() }, admin.cookie)).status, 409)
+        assert.equal((await post('/payments/select-plan', { planId: 'monthly', amountMinor: 300000 }, user.cookie)).status, 409)
+        await drain()
+        assert.match(sent.at(-1).content.text, /3,450/)
+        const quote = await ask(unpaid, 'What are the updated monthly plans?')
+        assert.match(quote, /LKR 3,450/)
+        assert.match(quote, /LKR 225/)
+        assert.match(quote, /LKR 2,500/)
+      } finally {
+        assert.equal((await update(oldFees, newFees)).status, 200)
+      }
       const pendingUser = await db.user.findUnique({ where: { phone: unpaid } })
       const { scheduleAdmissionReminders } = await import('../../src/agents/admissionReminders.js')
       const age = hours => db.user.update({

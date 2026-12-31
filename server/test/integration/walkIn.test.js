@@ -47,6 +47,7 @@ test('walk-in cashier can only create members and record confirmed cash', { skip
     'admin/cash', 'admin/agents/slips', 'uploads/' + randomUUID(), 'payments/options'])
     assert.equal((await call(path)).status, 403, path)
   assert.equal((await call('admin/members/' + randomUUID() + '/admit', { method: 'transfer' })).status, 403)
+  assert.equal((await call('admin/fees', {})).status, 403)
   const first = await call('admin/members/walk-in', {
     name: 'First login', phone: firstPhone, cashCollected: true, whatsappConsent: true, password,
   })

@@ -8,6 +8,7 @@ import { Router } from 'express'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
 import { requireAuth } from '../middleware/authMiddleware.js'
+import { changeFees } from '../services/feeService.js'
 import { rateLimit } from '../middleware/security.js'
 import { queueSecurityMessage } from '../agents/accountRecovery.js'
 import { requireAdmin } from '../middleware/roleMiddleware.js'
@@ -72,7 +73,7 @@ router.post('/members/cash', requireDesk, async (req, res) => {
   await serializable(async tx => {
     const plan = await tx.plan.findUnique({ where: { id: planId } })
     if (!plan?.active || plan.currency !== 'LKR' || plan.amountMinor !== amountMinor)
-      throw httpError(409, 'Check the current fee before collecting cash.')
+      throw httpError(409, 'The fee changed. Check the new amount before collecting cash.', { feeChanged: true })
     if (planId === 'day-pass') {
       await tx.dayPassSale.create({ data: { id: idempotencyKey, cashierId: req.user.id, amountMinor, sandbox } })
       return
@@ -123,6 +124,9 @@ router.post('/members/lookup', requireDesk, searchLimit, (req, res) => lookupPho
 
 // All other admin operations, including future routes, require full admin access.
 router.use(requireAdmin)
+router.post('/fees', rateLimit(12, 15 * 60000, req => req.user.id), async (req, res) => {
+  res.json(await changeFees(req))
+})
 router.post('/staff/lookup', searchLimit, (req, res) => lookupPhone(req, res, false))
 
 router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req, res) => {

@@ -5,7 +5,8 @@ import { useSearchParams } from 'react-router'
 import { useAuth } from '../../context/AuthContext.js'
 import useApi from '../../hooks/useApi.js'
 import { api } from '../../services/api.js'
-import { formatPrice, monthlyFee } from '../../data/gym.js'
+import useFees from '../../hooks/useFees.js'
+import { formatPrice } from '../../data/gym.js'
 import PaymentTable from '../../components/common/PaymentTable.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
 import AdmissionProgress from '../../components/common/AdmissionProgress.jsx'
@@ -34,6 +35,7 @@ export default function PaymentHistory() {
   const reloadHistory = history.reload
   const reloadOptions = options.reload
   const admissionState = options.data?.admission.status
+  const rates = useFees(admissionState === 'APPROVED')
   const slipUrl = options.data?.admission?.slipUrl
 
   useEffect(() => {
@@ -75,6 +77,7 @@ export default function PaymentHistory() {
         method: 'POST',
         body: {
           planId: selectedPlanId,
+          amountMinor: plan?.amountMinor,
           fileData: data.fileData,
           fileName: data.fileName,
           reference: data.reference,
@@ -82,6 +85,9 @@ export default function PaymentHistory() {
       })
       setSubmitted(true)
       refreshPayments()
+    } catch (err) {
+      if (err.fields?.feeChanged) rates.refresh()
+      throw err
     } finally {
       setBusy(false)
     }
@@ -95,12 +101,19 @@ export default function PaymentHistory() {
 
   async function confirmSelection(){
     setBusy(true)
-    try { await api("/payments/select-plan",{method:"POST",body:{planId:plan.id}});reloadOptions() } catch(err){setError(err.message)} finally {setBusy(false)}
+    try {
+      await api('/payments/select-plan', { method: 'POST', body: { planId: plan.id, amountMinor: plan.amountMinor } })
+      reloadOptions()
+    } catch (err) {
+      if (err.fields?.feeChanged) rates.refresh()
+      setError(err.message)
+    } finally { setBusy(false) }
   }
 
 
 
   const plan = options.data?.plans.find((p) => p.id === (form.planId || membership?.selected)) || options.data?.plans[0]
+  const changed = plan?.id === 'monthly' && rates.fees && rates.fees.monthly * 100 !== plan.amountMinor
   const admissionWhatsAppMessage = `Hi Globus Fitness, I have completed the admission fee payment (Rs. 2,500) and uploaded my payment slip for verification.\n\nName: ${user.name}\nPhone: +${user.phone}`
   const admissionWhatsAppUrl = createWhatsAppUrl(import.meta.env.VITE_ADMIN_WHATSAPP_NUMBER, admissionWhatsAppMessage)
 
@@ -187,11 +200,14 @@ export default function PaymentHistory() {
                       <Icon name="check" /> Admission verified
                     </strong>
                     <p style={{ marginTop: '6px', color: '#cbd5e1', fontSize: '13px' }}>
-                      Admission covers your first 30 days from registration. Renew for {formatPrice(monthlyFee)} every 30 days after that.
+                      Admission covers your first 30 days from registration. Renew every 30 days after that.
                     </p>
                   </div>
 
-                  <div className="bank-details-wrapper">
+                  {changed ? <div className="account-notice" role="alert">
+                    <p>The monthly fee changed to {formatPrice(rates.fees.monthly)}. If you already paid, keep your receipt and contact the gym before paying again.</p>
+                    <button className="button button-outline" onClick={() => { setError(''); reloadOptions() }}>Review new fee</button>
+                  </div> : <div className="bank-details-wrapper">
                     <div className="field-group">
                       <label htmlFor="planId">Membership plan</label>
                       <select id="planId" name="planId" value={plan?.id || ''} onChange={update} required>
@@ -217,7 +233,7 @@ export default function PaymentHistory() {
                     />
 
                     {error && <p className="form-status error" role="alert">{error}</p>}
-                  </div>
+                  </div>}
                 </div>
               ) : (
                 /* State 3: Payment Required - Initial Admission Flow */

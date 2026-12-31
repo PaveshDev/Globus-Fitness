@@ -147,7 +147,9 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   const now = new Date()
   if (
     approve &&
-    (plan.amountMinor !== pay.amountMinor ||
+    // A monthly order retains its server-recorded amount across later price changes.
+    ((planId !== 'monthly' && plan.amountMinor !== pay.amountMinor) ||
+      !Number.isSafeInteger(pay.amountMinor) || pay.amountMinor <= 0 ||
       pay.currency !== 'LKR' ||
       (initial && pay.amountMinor !== 250000))
   )

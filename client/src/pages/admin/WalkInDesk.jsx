@@ -3,7 +3,8 @@ import PhoneLookup from './PhoneLookup.jsx'
 import usePhoneLookup from '../../hooks/usePhoneLookup.js'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
-import { dayPassFee, monthlyFee, formatPrice } from '../../data/gym.js'
+import useFees from '../../hooks/useFees.js'
+import { formatPrice } from '../../data/gym.js'
 
 const emptyWalkIn = { name: '', phone: '', password: '', cashCollected: false, whatsappConsent: false, groupConsent: false }
 
@@ -178,13 +179,15 @@ export function RegisterWalkIn({ refresh }) {
   )
 }
 
-const fees = { admission: 2500, monthly: monthlyFee, 'day-pass': dayPassFee }
 const titles = { admission: 'First admission', monthly: 'Monthly renewal', 'day-pass': 'Day pass' }
 
 export default function WalkInDesk() {
   const [plan, setPlan] = useState('day-pass')
   const [phone, setPhone] = useState('')
-  const [confirmed, setConfirmed] = useState(false)
+  const rates = useFees()
+  const fees = { admission: 2500, ...rates.fees }
+  const [confirmedAmount, setConfirmedAmount] = useState(null)
+  const confirmed = !!fees[plan] && fees[plan] === confirmedAmount
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -192,7 +195,7 @@ export default function WalkInDesk() {
   const newMember = plan === 'admission' && !existing
   const needsMember = plan !== 'day-pass' && !newMember
   const lookup = usePhoneLookup(needsMember ? phone : '')
-  const ready = !needsMember || !!lookup.selected
+  const ready = !!fees[plan] && (!needsMember || !!lookup.selected)
   const request = useRef(null)
   function choose(value) {
     reset()
@@ -201,7 +204,7 @@ export default function WalkInDesk() {
     if (value === 'day-pass') setPhone('')
   }
   function reset() {
-    setConfirmed(false)
+    setConfirmedAmount(null)
     setError('')
     setMessage('')
     request.current = null
@@ -229,6 +232,10 @@ export default function WalkInDesk() {
       setMessage(titles[plan] + (phone ? ' for ' + phone : '') + ' recorded. Cash received ' + formatPrice(fees[plan]) + '.' + (newMember ? ' Member activated. Check WhatsApp for the welcome and login details.' : ''))
       setPhone('')
     } catch (err) {
+      if (err.fields?.feeChanged) {
+        reset()
+        rates.refresh()
+      }
       setError(err.message)
     } finally {
       setBusy(false)
@@ -244,9 +251,11 @@ export default function WalkInDesk() {
         <h2>Record cash payment</h2>
         <label className="field-group">Payment type
           <select disabled={busy} value={plan} onChange={e => choose(e.target.value)}>
-            {Object.keys(fees).map(key => <option key={key} value={key}>{titles[key]} — {formatPrice(fees[key])}</option>)}
+            {Object.keys(titles).map(key => <option key={key} value={key}>{titles[key]} — {fees[key] ? formatPrice(fees[key]) : rates.error ? 'Unavailable' : 'Loading…'}</option>)}
           </select>
         </label>
+        {rates.error && <p role="alert">{rates.error} <button type="button" className="button button-outline" onClick={rates.refresh}>Retry</button></p>}
+        {confirmedAmount && !confirmed && <p role="alert">Check the updated fee and confirm the amount again.</p>}
         {plan === 'admission' && <label className="field-group">Member
           <select disabled={busy} value={existing ? 'existing' : 'new'} onChange={e => { reset(); setExisting(e.target.value === 'existing') }}>
             <option value="new">New member</option>
@@ -272,8 +281,8 @@ export default function WalkInDesk() {
         </>}
         <label className="walkin-option">
           <input type="checkbox" required disabled={busy || !ready} checked={confirmed}
-            onChange={e => { setMessage(''); setConfirmed(e.target.checked) }} />
-          I received {formatPrice(fees[plan])} in cash.
+            onChange={e => { setMessage(''); setConfirmedAmount(e.target.checked ? fees[plan] : null) }} />
+          {fees[plan] ? 'I received ' + formatPrice(fees[plan]) + ' in cash.' : 'Waiting for the current fee.'}
         </label>
         {error && <p role="alert" className="form-status error">{error}</p>}
         {needsMember && lookup.complete && !lookup.selected && <button className="button button-outline" type="button" onClick={() => choose('admission')}>Register this number</button>}

@@ -511,3 +511,10 @@
   .desk-actions { width: 100%; gap: 8px; }
   .desk-actions > button { width: 100%; }
 }
+
+.dashboard .fee-settings { margin: 20px 0; width: min(100%, 660px); }
+.fee-editor { display: grid; gap: 18px; max-width: 660px; padding-block: 16px; }
+.fee-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px,100%),1fr)); gap: 16px; }
+.fee-editor :is(input, label) { min-width: 0; width: 100%; }
+.fee-editor input { font-size: 16px; background: var(--surface); color: inherit; padding: 12px; border: 1px solid var(--line); border-radius: 5px; }
+.fee-editor small { color: var(--club-muted); }

@@ -11,7 +11,13 @@ import { rateLimit } from '../middleware/security.js'
 import { createCheckout, acceptNotification, listPayments, gatewayReady } from '../services/paymentService.js'
 import { admissionStatus, serializable } from '../services/admissionService.js'
 
+import { currentFees, checkQuote } from '../services/feeService.js'
+
 const router = Router()
+
+router.get('/fees', async (_req, res) => {
+  res.set('Cache-Control', 'no-store').json(await currentFees())
+})
 
 function memberOnly(req, res, next) {
   if (req.user.role !== 'MEMBER') return res.status(403).json({ message: 'Only members can make membership payments.' })
@@ -45,7 +51,11 @@ router.post('/checkout', rateLimit(30), async (req, res) => res.status(201).json
 
 
 router.post('/select-plan',rateLimit(15),async(req,res)=>{
-  const plan=await serializable(tx=>selectPlan(tx,req.user.id,req.body?.planId))
+  const plan = await serializable(async tx => {
+    const selected = await selectPlan(tx, req.user.id, req.body?.planId)
+    checkQuote(selected, req.body?.amountMinor)
+    return selected
+  })
   res.json({plan})
 })
 router.post('/bank-transfer', rateLimit(12), express.json({ limit: '15mb', inflate: false }), async (req, res) => {
@@ -55,7 +65,14 @@ router.post('/bank-transfer', rateLimit(12), express.json({ limit: '15mb', infla
     throw httpError(400, 'Enter a valid transfer reference or leave it blank.')
   }
   const file = upload(fileData)
-  const payment = await serializable(tx => submit(tx, req.user, planId, file, reference))
+  const payment = await serializable(async tx => {
+    if (planId === 'monthly') {
+      const plan = await tx.plan.findUnique({ where: { id: planId } })
+      if (!plan) throw httpError(400, 'Plan unavailable.')
+      checkQuote(plan, req.body.amountMinor)
+    }
+    return submit(tx, req.user, planId, file, reference)
+  })
   res.status(201).json({payment})
 })
 export default router

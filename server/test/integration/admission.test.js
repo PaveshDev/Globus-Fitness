@@ -32,7 +32,7 @@ test('admission must be paid and explicitly confirmed by an admin before members
     users.push(user.id)
     return { ...user, cookie: result.headers.get('set-cookie').split(';')[0] }
   }
-  const checkout = (planId, session = member, extras = {}) => request('/payments/checkout', session, { ...billing, planId, idempotencyKey: randomUUID(), ...extras })
+  const checkout = (planId, session = member, extras = {}) => request('/payments/checkout', session, { ...billing, planId, amountMinor: 300000, idempotencyKey: randomUUID(), ...extras })
   async function notify(paymentId, status, reference = paymentId) {
     const payment = await db.payment.findUnique({ where: { id: paymentId } })
     const body = { merchant_id: env.payhere.merchantId, order_id: paymentId, payment_id: `test-${reference}`, payhere_amount: (payment.amountMinor / 100).toFixed(2), payhere_currency: 'LKR', status_code: status }
@@ -100,6 +100,7 @@ test('admission must be paid and explicitly confirmed by an admin before members
       assert.deepEqual(new Set(options.data.plans.map((plan) => plan.id)), new Set(['monthly']))
       for (const id of ['day-pass', 'quarterly', 'half-year', 'annual']) assert.equal((await checkout(id)).status, 400)
       assert.equal((await checkout('monthly', other)).status, 403)
+      assert.equal((await checkout('monthly', member, { amountMinor: 290000 })).status, 409)
       const result = await checkout('monthly')
       assert.equal(result.status, 201)
       monthlyId = result.data.paymentId

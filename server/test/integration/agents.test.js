@@ -64,7 +64,7 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
     await db.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
     const member = () => db.agentMembership.findUnique({ where: account(user.id) })
     const action = (name, body, who = admin) => post('/admin/agents/' + name, body, who.cookie)
-    const select = () => post('/payments/select-plan', { planId: 'monthly' }, user.cookie)
+    const select = () => post('/payments/select-plan', { planId: 'monthly', amountMinor: 300000 }, user.cookie)
     await t.test('consented welcome, admission gate and admin boundary', async () => {
       assert.equal(await db.agentJob.count({ where: { userId: user.id, kind: 'send' } }), 1)
       assert.equal((await select()).status, 403)
@@ -117,7 +117,7 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
       return canvas.toDataURL('image/png')
     }
     async function upload(planId, fileData, reference = randomUUID()) {
-      const res = await post('/payments/bank-transfer', { planId, fileData, reference }, user.cookie)
+      const res = await post('/payments/bank-transfer', { planId, fileData, reference, amountMinor: 300000 }, user.cookie)
       assert.equal(res.status, 201)
       return (await res.json()).payment.id
     }
@@ -180,7 +180,13 @@ test('Agent lifecycle on disposable PostgreSQL', { skip: !local }, async (t) => 
       await sweep(6, new Date(Date.now() + 8 * day))
       assert.equal((await member()).phase, 'PLAN_PAYMENT_OVERDUE')
       const payment = await upload('monthly', file())
-      assert.equal((await approve(payment)).status, 200)
+      await db.plan.update({ where: { id: 'monthly' }, data: { amountMinor: 335000 } })
+      try {
+        assert.equal((await approve(payment)).status, 200)
+        assert.equal((await db.payment.findUnique({ where: { id: payment } })).amountMinor, 300000)
+      } finally {
+        await db.plan.update({ where: { id: 'monthly' }, data: { amountMinor: 300000 } })
+      }
       assert.equal((await approve(payment)).status, 409)
       const after = await member()
       assert.equal(after.phase, 'ACTIVE_MEMBER')

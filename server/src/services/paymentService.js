@@ -1,3 +1,4 @@
+import { checkQuote } from './feeService.js'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
@@ -22,18 +23,19 @@ export function gatewayReady() {
 export async function createCheckout(user, body) {
   if (!gatewayReady()) throw httpError(503, 'Online payments are not available yet. Please contact the gym.')
   const input = checkoutInput(body)
-  const plan = await db.plan.findUnique({ where: { id: input.planId } })
-  if (!plan?.active || !['monthly', 'admission'].includes(plan.id)) throw httpError(400, 'This payment option is unavailable.')
-  const values = {
-    ...input, userId: user.id, description: plan.title, amountMinor: plan.amountMinor,
-    currency: plan.currency, sandbox: env.payhere.sandbox,
-  }
+  if (!['monthly', 'admission'].includes(input.planId)) throw httpError(400, 'This payment option is unavailable.')
   let payment = await db.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } })
   if (!payment) {
     try {
       payment = await serializable(async (tx) => {
         await enforceAdmission(user.id, input.planId, tx)
-        return tx.payment.create({ data: values })
+        const plan = await tx.plan.findUnique({ where: { id: input.planId } })
+        if (!plan?.active || plan.currency !== 'LKR') throw httpError(400, 'This payment option is unavailable.')
+        checkQuote(plan, body.amountMinor)
+        return tx.payment.create({ data: {
+          ...input, userId: user.id, description: plan.title, amountMinor: plan.amountMinor,
+          currency: plan.currency, sandbox: env.payhere.sandbox,
+        } })
       })
     }
     catch (error) {

@@ -392,13 +392,22 @@ export async function dispatch(job, client = db) {
     if (job.payload.extraHours) body += '\n\n' + hoursReply(language, job.payload.showStatus, new Date(), job.payload.visit)
     if (job.payload.extraLocation) body += '\n\n' + reply({ intent: 'location', language })
   }
+  let messageData = job.payload
+  if (type === 'selection' || type === 'renewal') {
+    const id = type === 'renewal' ? member.selected || member.currentPlan : job.payload.planId || job.payload.plan?.id
+    if (!plans.includes(id)) return null
+    const current = await client.plan.findFirst({ where: { id, active: true, currency: 'LKR' } })
+    if (!current) return null
+    messageData = { ...job.payload, plan: current, selected: member.selected }
+    if (type === 'selection') body = current.title + ' · LKR ' + (current.amountMinor / 100).toLocaleString('en-US')
+  }
   let message = renderMessage(
     type,
     member,
     body,
     plan,
     (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
-    language, type === 'renewal' ? { ...job.payload, selected: member.selected } : job.payload,
+    language, messageData,
   )
   if (type === 'approval' && baileys && member.optedAt && !member.stoppedAt) {
     const row = await client.accountChallenge.findFirst({ where: {

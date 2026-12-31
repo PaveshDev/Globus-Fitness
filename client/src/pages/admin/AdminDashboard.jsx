@@ -1,4 +1,5 @@
 import { useAuth } from '../../context/AuthContext.js'
+import FeeSettings from './FeeSettings.jsx'
 import StaffRegistration from './StaffRegistration.jsx'
 import WalkInDesk, { RegisterWalkIn } from './WalkInDesk.jsx'
 import { formatPrice } from '../../data/gym.js'
@@ -77,6 +78,7 @@ function FullDashboard() {
       {overview.data?.dayPasses?.count > 0 && <p className="account-notice">
         Day passes sold today · {overview.data.dayPasses.count} · Rs. {(overview.data.dayPasses.amountMinor / 100).toLocaleString('en-US')} in cash
       </p>}
+      <FeeSettings />
       <div className="section-toolbar">
         <div className="record-filters" aria-label="Record type">
           {['members', 'slips', 'admissions', 'payments', 'cash', 'agents'].map((item) => (
