@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router'
 import { useAuth } from '../../context/AuthContext.js'
 import useApi from '../../hooks/useApi.js'
 import { api } from '../../services/api.js'
-import { formatPrice } from '../../data/gym.js'
+import { formatPrice, monthlyFee } from '../../data/gym.js'
 import PaymentTable from '../../components/common/PaymentTable.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
 import AdmissionProgress from '../../components/common/AdmissionProgress.jsx'
@@ -187,7 +187,7 @@ export default function PaymentHistory() {
                       <Icon name="check" /> Admission verified
                     </strong>
                     <p style={{ marginTop: '6px', color: '#cbd5e1', fontSize: '13px' }}>
-                      Admission covers your first 30 days from registration. Renew for Rs. 2,500 every 30 days after that.
+                      Admission covers your first 30 days from registration. Renew for {formatPrice(monthlyFee)} every 30 days after that.
                     </p>
                   </div>
 

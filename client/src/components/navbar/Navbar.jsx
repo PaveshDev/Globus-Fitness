@@ -71,7 +71,7 @@ export default function Navbar() {
                 <Icon name="user" className="user-icon" />
                 <span className="user-name">{user.name || user.username || 'My account'}</span>
               </Link>
-              <Link to={accountPath(user)} className="button button-primary button-small">{user.role === 'ADMIN' ? 'Dashboard' : 'My account'}<Icon name="arrow" /></Link>
+              <Link to={accountPath(user)} className="button button-primary button-small">{user.role !== 'MEMBER' ? 'Dashboard' : 'My account'}<Icon name="arrow" /></Link>
             </>
           ) : (
             <>
@@ -97,7 +97,7 @@ export default function Navbar() {
                 <Icon name="user" className="user-icon" />
                 <span className="user-name">{user.name || user.username || 'My account'}</span>
               </Link>
-              <Link to={accountPath(user)} className="button button-primary" onClick={closeMenu}>{user.role === 'ADMIN' ? 'Dashboard' : 'My account'}<Icon name="arrow" /></Link>
+              <Link to={accountPath(user)} className="button button-primary" onClick={closeMenu}>{user.role !== 'MEMBER' ? 'Dashboard' : 'My account'}<Icon name="arrow" /></Link>
             </>
           ) : (
             <>

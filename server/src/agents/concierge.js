@@ -116,7 +116,7 @@ export function planReply({ rows, status }, language, dayOnly) {
   const price = row => 'LKR ' + (row.amountMinor / 100).toLocaleString('en-US')
   const sections = []
   if (month && !dayOnly) {
-    const note = status === 'APPROVED' ? renew : status === 'PAYMENT_REQUIRED' ? admission : pending
+    const note = status === 'APPROVED' ? renew : status === 'PAYMENT_REQUIRED' ? w.admission + ' · LKR 2,500\n' + admission : pending
     sections.push('*' + planName(month, language) + ' · ' + price(month) + '*\n' + note)
   }
   if (pass) sections.push('*' + daily + ' · ' + price(pass) + '*\n' + walkIn)
@@ -191,7 +191,7 @@ export async function incoming(job) {
   const followUp = history[0]?.payload.intent === 'plans' &&
     /^(?:more |show |more plan )?(?:details?|info|tell me more|compare|விவரங்கள்|விபரம்|විස්තර|wisthara)[.!? ]*$/iu.test(text)
   const dayOnly = /\b(?:day[ -]?pass(?:es)?|(?:daily|day) (?:plans?|rates?|prices?|fees?|payments?|membership|charges?)|per day|one day|single day|walk[ -]?in|dawasakata|dawasak)\b|ஒரு நாள்|தினசரி|දවසකට|දිනක/i.test(text)
-  const catalogue = dayOnly || /^[1-4]$/.test(text) || followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly fees?)\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
+  const catalogue = dayOnly || /^[1-4]$/.test(text) || followUp || /\b(?:available (?:\w+ )*plans?|plans|monthly plans?|membership options|packages|monthly (?:fees?|prices?|rates?|costs?))\b|திட்டங்கள்|සැලසුම්/i.test(text) && local.intent !== 'membership'
   if (catalogue && !['adminContact', 'fitness'].includes(local.intent)) {
     local.intent = 'plans'
     local.escalate = false

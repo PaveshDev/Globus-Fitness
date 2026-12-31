@@ -26,6 +26,7 @@ import { isUuid } from '../validators/index.js'
 
 export const downloads = Router()
 downloads.get('/:id', requireAuth, rateLimit(80), async (req, res) => {
+  if (req.user.role === 'WALK_IN') return res.sendStatus(403)
   const id = req.params.id
   if (!isUuid(id)) return res.sendStatus(404)
   const file = await db.receipt.findFirst({

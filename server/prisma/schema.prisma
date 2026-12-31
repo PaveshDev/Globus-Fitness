@@ -12,6 +12,15 @@ datasource db {
 enum Role {
   MEMBER
   ADMIN
+  WALK_IN
+}
+
+model DayPassSale {
+  id String @id @db.Uuid
+  cashierId String @db.Uuid
+  amountMinor Int
+  sandbox Boolean
+  createdAt DateTime @default(now())
 }
 
 enum PaymentStatus {

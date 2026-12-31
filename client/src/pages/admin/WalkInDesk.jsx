@@ -1,0 +1,244 @@
+import { useRef, useState } from 'react'
+import Icon from '../../components/common/Icon.jsx'
+import { api } from '../../services/api.js'
+import { dayPassFee, monthlyFee, formatPrice } from '../../data/gym.js'
+
+const emptyWalkIn = { name: '', phone: '', password: '', cashCollected: false, whatsappConsent: false, groupConsent: false }
+
+export function RegisterWalkIn({ refresh }) {
+  const walkInDialog = useRef(null)
+  const [walkInForm, setWalkInForm] = useState(emptyWalkIn)
+  const [walkInBusy, setWalkInBusy] = useState(false)
+  const [walkInError, setWalkInError] = useState('')
+  const [createdCredentials, setCreatedCredentials] = useState(null)
+  const [copied, setCopied] = useState(false)
+
+  async function handleWalkInSubmit(e) {
+    e.preventDefault()
+    setWalkInBusy(true)
+    setWalkInError('')
+    try {
+      const res = await api('/admin/members/walk-in', {
+        method: 'POST',
+        body: walkInForm,
+      })
+      setCreatedCredentials({ ...res.credentials, cashCollected: res.cashCollected })
+      refresh?.()
+    } catch (err) {
+      setWalkInError(err.message || 'Failed to register walk-in member.')
+    } finally {
+      setWalkInBusy(false)
+    }
+  }
+
+  function copyCredentials() {
+    if (!createdCredentials) return
+    const text = `Globus Fitness Member Login:\nPhone: ${createdCredentials.displayPhone || createdCredentials.phone}\nPassword: ${createdCredentials.password}\nLogin URL: ${window.location.origin}/login`
+    navigator.clipboard?.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  function resetWalkInModal() {
+    walkInDialog.current.close()
+    setCopied(false)
+    setWalkInForm(emptyWalkIn)
+    setWalkInError('')
+    setCreatedCredentials(null)
+  }
+
+  return (
+    <>
+        <button type="button" className="button button-primary button-small" onClick={()=>walkInDialog.current.showModal()}>+ Add walk-in member</button>
+      {/* Walk-in Member Registration Modal */}
+        <dialog ref={walkInDialog} className="walkin-modal-backdrop" aria-labelledby="walkin-modal-title"
+          onCancel={event => { event.preventDefault(); if (!walkInBusy) resetWalkInModal() }}>
+          <div className="walkin-modal-card">
+            <div className="walkin-modal-header">
+              <h2 id="walkin-modal-title">
+                {createdCredentials ? '✓ Member Registered Successfully' : 'Register Walk-in Gym Member'}
+              </h2>
+              <button type="button" className="icon-button" disabled={walkInBusy} onClick={resetWalkInModal} aria-label="Close modal">
+                <Icon name="close" />
+              </button>
+            </div>
+
+            {!createdCredentials ? (
+              <form onSubmit={handleWalkInSubmit} className="walkin-modal-form">
+                <p className="modal-description">
+                  Enter the member’s own WhatsApp number. Admission stays pending until payment is verified.
+                </p>
+
+                <div className="field-group">
+                  <label htmlFor="walkin-name">Full Name *</label>
+                  <input
+                    id="walkin-name"
+                    type="text"
+                    required
+                    placeholder="e.g. Kasun Perera"
+                    value={walkInForm.name}
+                    onChange={(e) => setWalkInForm({ ...walkInForm, name: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <div className="field-group">
+                    <label htmlFor="walkin-phone">Phone Number *</label>
+                    <input
+                      id="walkin-phone"
+                      type="tel"
+                      required
+                      placeholder="0771234567"
+                      value={walkInForm.phone}
+                      onChange={(e) => setWalkInForm({ ...walkInForm, phone: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="walkin-password">Initial Password (Optional)</label>
+                  <input
+                    id="walkin-password"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={128}
+                    placeholder="Leave blank to generate"
+                    value={walkInForm.password}
+                    onChange={(e) => setWalkInForm({ ...walkInForm, password: e.target.value })}
+                  />
+                  <small style={{ color: '#94a3b8' }}>Use 8–128 characters with uppercase, lowercase and a number, or leave blank to generate a password.</small>
+                </div>
+
+                <label className="walkin-option">
+                  <input type="checkbox" name="cashCollected" checked={walkInForm.cashCollected}
+                    onChange={e => setWalkInForm({ ...walkInForm, cashCollected: e.target.checked })} />
+                  I collected Rs. 2,500 in cash. Activate the first 30 days now.
+                </label>
+                <label className="walkin-option">
+                  <input type="checkbox" name="whatsappConsent" checked={walkInForm.whatsappConsent}
+                    onChange={e => setWalkInForm({ ...walkInForm, whatsappConsent: e.target.checked })} />
+                  The member agreed to receive WhatsApp reminders and payment confirmations at the number above.
+                </label>
+                {walkInForm.whatsappConsent && <label className="agent-consent">
+                  <input type="checkbox" checked={walkInForm.groupConsent}
+                    onChange={e => setWalkInForm({ ...walkInForm, groupConsent: e.target.checked })} />
+                  The member agrees to join the WhatsApp group or receive an invite and understands their number may be visible.
+                </label>}
+
+                {walkInError && <p className="form-status error" role="alert">{walkInError}</p>}
+
+                <div className="modal-actions">
+                  <button type="button" className="button button-outline" onClick={resetWalkInModal} disabled={walkInBusy}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="button button-primary" disabled={walkInBusy}>
+                    {walkInBusy ? 'Registering…' : walkInForm.cashCollected ? 'Register & activate' : 'Register member'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="credentials-card">
+                <div className="credentials-success-badge">
+                  <span>✓ Member account created</span>
+                </div>
+                <p>Provide these login credentials to the member so they can access their profile on the website:</p>
+
+                <dl className="credentials-list">
+                  <div>
+                    <dt>Login Phone / Username</dt>
+                    <dd>{createdCredentials.displayPhone || createdCredentials.phone}</dd>
+                  </div>
+                  <div>
+                    <dt>Password</dt>
+                    <dd className="password-display">{createdCredentials.password}</dd>
+                  </div>
+                  <div>
+                    <dt>Admission Status</dt>
+                    <dd>{createdCredentials.cashCollected ? 'Paid in cash • 30 days active' : 'Rs. 2,500 due • See dashboard for bank details'}</dd>
+                  </div>
+                </dl>
+
+                <div className="modal-actions" style={{ marginTop: '20px' }}>
+                  <button type="button" className="button button-outline" onClick={copyCredentials}>
+                    <Icon name={copied ? 'check' : 'copy'} />
+                    <span>{copied ? 'Copied to Clipboard!' : 'Copy Credentials'}</span>
+                  </button>
+                  <button type="button" className="button button-primary" onClick={resetWalkInModal}>
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </dialog>
+    </>
+  )
+}
+
+const fees = { admission: 2500, monthly: monthlyFee, 'day-pass': dayPassFee }
+const titles = { admission: 'First admission', monthly: 'Monthly renewal', 'day-pass': 'Day pass' }
+
+export default function WalkInDesk() {
+  const [plan, setPlan] = useState('day-pass')
+  const [phone, setPhone] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const request = useRef(null)
+  function reset() {
+    setConfirmed(false)
+    setError('')
+    setMessage('')
+    request.current = null
+  }
+  async function collect(event) {
+    event.preventDefault()
+    if (busy || !confirmed) return
+    setBusy(true)
+    setError('')
+    request.current ??= crypto.randomUUID()
+    try {
+      await api('/admin/members/cash', { method: 'POST', body: {
+        planId: plan, phone, confirmed, amountMinor: fees[plan] * 100, idempotencyKey: request.current,
+      } })
+      reset()
+      setMessage(titles[plan] + (phone ? ' for ' + phone : '') + ' recorded. Cash received ' + formatPrice(fees[plan]) + '.')
+      setPhone('')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="account-content admin-home">
+      <div className="admin-title">
+        <h1>Walk-in desk<span>.</span></h1>
+        <RegisterWalkIn />
+      </div>
+      <form className="payment-panel desk-cash" onSubmit={collect}>
+        <h2>Record cash payment</h2>
+        <p>Use Add walk-in member for a new registration. If you collected admission there, you’re done.</p>
+        <label className="field-group">Payment type
+          <select disabled={busy} value={plan} onChange={e => { reset(); setPhone(''); setPlan(e.target.value) }}>
+            {Object.keys(fees).map(key => <option key={key} value={key}>{titles[key]} — {formatPrice(fees[key])}</option>)}
+          </select>
+        </label>
+        {plan !== 'day-pass' && <label className="field-group">Registered phone number
+          <input type="tel" required disabled={busy} maxLength={25} value={phone}
+            onChange={e => { reset(); setPhone(e.target.value) }} />
+        </label>}
+        <label className="walkin-option">
+          <input type="checkbox" required disabled={busy} checked={confirmed}
+            onChange={e => { setMessage(''); setConfirmed(e.target.checked) }} />
+          I received {formatPrice(fees[plan])} in cash.
+        </label>
+        {error && <p role="alert" className="form-status error">{error}</p>}
+        {message && <p role="status" className="account-notice">{message}</p>}
+        <button className="button button-primary" disabled={busy || !confirmed}>{busy ? 'Recording…' : 'Record payment'}</button>
+      </form>
+    </section>
+  )
+}

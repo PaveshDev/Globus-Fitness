@@ -15,8 +15,9 @@ export default function MemberLayout({ admin = false }) {
     )
   if (error) return null
   if (!user) return <Navigate to="/login" state={{ expired, requiresLogin: true }} replace />
-  if (!admin && user.role === 'ADMIN') return <Navigate to="/admin" replace />
-  if (admin && user.role !== 'ADMIN') return <Navigate to="/member" replace />
+  const staff = ['ADMIN', 'WALK_IN'].includes(user.role)
+  if (!admin && staff) return <Navigate to="/admin" replace />
+  if (admin && !staff) return <Navigate to="/member" replace />
   async function signOut() {
     setBusy(true)
     setLogoutError('')
@@ -37,7 +38,7 @@ export default function MemberLayout({ admin = false }) {
               {user.name.trim().slice(0, 1)}
             </span>
             <div>
-              <p className="eyebrow">{admin ? 'Club administrator' : 'Member area'}</p>
+              <p className="eyebrow">{user.role === 'WALK_IN' ? 'Front desk' : admin ? 'Club administrator' : 'Member area'}</p>
               <p className="account-name">{user.name}</p>
             </div>
           </div>

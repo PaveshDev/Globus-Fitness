@@ -1,7 +1,7 @@
 import { bank, baileys } from '../agents/config.js'
 import { connection } from '../agents/providers/baileysConnection.js'
-import { manualAdmission, normalizeRef, registered } from '../agents/supervisor.js'
-import { serializable } from '../services/admissionService.js'
+import { manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
+import { serializable, admissionStatus } from '../services/admissionService.js'
 import { adminAgents } from '../agents/admin.js'
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
@@ -11,31 +11,21 @@ import { requireAuth } from '../middleware/authMiddleware.js'
 import { requireAdmin } from '../middleware/roleMiddleware.js'
 import { listPayments } from '../services/paymentService.js'
 import { userSelect, hashPassword, httpError } from '../utils/index.js'
-import { registration, isUuid } from '../validators/index.js'
+import { registration, isUuid, normalizePhone } from '../validators/index.js'
 import { listAdmissions, confirmAdmissionNotification } from '../services/admissionService.js'
 
 const router = Router()
 
-router.use(requireAuth, requireAdmin)
+router.use(requireAuth)
 router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next() })
 
-router.use('/agents', adminAgents)
-router.get('/payments', async (req, res) => res.json(await listPayments(null, req.query.page)))
-router.get('/admissions', async (req, res) => res.json(await listAdmissions(req.query.page)))
-
-router.post('/admissions/:paymentId/confirm-notification', async (req, res) => {
-  const approval = await confirmAdmissionNotification(req.params.paymentId, req.user.id, req.body?.notified)
-  res.json({ approval })
-})
-
-// Direct verify/approve admission slip
-router.post('/admissions/:paymentId/verify', async (req, res) => {
-  const approval = await confirmAdmissionNotification(req.params.paymentId, req.user.id, true)
-  res.json({ approval })
-})
+function requireDesk(req, res, next) {
+  if (req.user.role === 'WALK_IN') return next()
+  return requireAdmin(req, res, next)
+}
 
 // Only record cash when the administrator explicitly confirms collection.
-router.post('/members/walk-in', async (req, res) => {
+router.post('/members/walk-in', requireDesk, async (req, res) => {
   const { cashCollected, whatsappConsent } = req.body || {}
   if (typeof cashCollected !== 'boolean') throw httpError(400, 'Confirm the admission payment status.')
   const supplied = req.body.password
@@ -64,6 +54,61 @@ router.post('/members/walk-in', async (req, res) => {
   })
 })
 
+router.post('/members/cash', requireDesk, async (req, res) => {
+  const { planId, confirmed, amountMinor, idempotencyKey } = req.body || {}
+  const phone = normalizePhone(req.body?.phone)
+  if (!['admission', 'monthly', 'day-pass'].includes(planId) || confirmed !== true ||
+      !isUuid(idempotencyKey) || (planId !== 'day-pass' && !phone))
+    throw httpError(400, 'Check the payment details and confirm cash collection.')
+  const sandbox = env.payhere.sandbox
+  await serializable(async tx => {
+    const plan = await tx.plan.findUnique({ where: { id: planId } })
+    if (!plan?.active || plan.currency !== 'LKR' || plan.amountMinor !== amountMinor)
+      throw httpError(409, 'Check the current fee before collecting cash.')
+    if (planId === 'day-pass') {
+      await tx.dayPassSale.create({ data: { id: idempotencyKey, cashierId: req.user.id, amountMinor, sandbox } })
+      return
+    }
+    const user = await tx.user.findUnique({ where: { phone }, select: userSelect })
+    if (user?.role !== 'MEMBER') throw httpError(404, 'Check the registered member number.')
+    const where = { userId: user.id, sandbox }
+    if (await tx.payment.count({ where: { ...where, status: 'PENDING' } }))
+      throw httpError(409, 'Payment in progress. Ask the main administrator before collecting cash.')
+    const admission = await admissionStatus(user.id, tx)
+    if (planId === 'admission') {
+      if (admission.status !== 'PAYMENT_REQUIRED') throw httpError(409, 'Admission is already recorded.')
+      return manualAdmission(tx, user, req.user.id)
+    }
+    if (admission.status !== 'APPROVED') throw httpError(409, 'Admission must be active before renewal.')
+    if (await tx.payment.count({ where: { ...where, planId, status: 'PAID', paidAt: { gte: new Date(Date.now() - 86400000) } } }))
+      throw httpError(409, 'A renewal was already recorded in the last 24 hours.')
+    const payment = await tx.payment.create({ data: {
+      ...where, planId, amountMinor, description: 'Cash monthly renewal', status: 'PAID',
+      provider: 'ADMIN_MANUAL', idempotencyKey, billingName: user.name, billingAddress: 'Cash',
+      billingCity: 'Front desk', billingEmail: '', paidAt: new Date(),
+    } })
+    await review(tx, payment.id, req.user.id, true)
+  })
+  res.status(201).json({ planId, amountMinor })
+})
+
+// All other admin operations, including future routes, require full admin access.
+router.use(requireAdmin)
+router.use('/agents', adminAgents)
+router.get('/payments', async (req, res) => res.json(await listPayments(null, req.query.page)))
+router.get('/admissions', async (req, res) => res.json(await listAdmissions(req.query.page)))
+
+router.post('/admissions/:paymentId/confirm-notification', async (req, res) => {
+  const approval = await confirmAdmissionNotification(req.params.paymentId, req.user.id, req.body?.notified)
+  res.json({ approval })
+})
+
+// Direct verify/approve admission slip
+router.post('/admissions/:paymentId/verify', async (req, res) => {
+  const approval = await confirmAdmissionNotification(req.params.paymentId, req.user.id, true)
+  res.json({ approval })
+})
+
 router.post('/members/:userId/admit', async (req, res) => {
   if (!isUuid(req.params.userId)) throw httpError(400, 'Invalid member ID.')
   const user = await db.user.findUnique({ where: { id: req.params.userId } })
@@ -80,12 +125,16 @@ router.post('/members/:userId/admit', async (req, res) => {
 
 router.get('/overview', async (_req, res) => {
   const sandbox = env.payhere.sandbox
-  const [members, active, reviews] = await db.$transaction([
+  const colomboDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' })
+  const today = new Date(colomboDate + 'T00:00:00+05:30')
+  const [members, active, reviews, passes] = await db.$transaction([
     db.user.count({ where: { role: 'MEMBER' } }),
     db.agentMembership.count({ where: { sandbox, user: { role: 'MEMBER' }, start: { lte: new Date() }, expiry: { gt: new Date() } } }),
     db.payment.count({ where: { sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', user: { role: 'MEMBER' } } }),
+    db.dayPassSale.findMany({ where: { sandbox, createdAt: { gte: today } }, select: { amountMinor: true } }),
   ])
-  res.json({ members, active, reviews, bank, connection: baileys ? connection.status() : null })
+  const dayPasses = { count: passes.length, amountMinor: passes.reduce((sum, sale) => sum + sale.amountMinor, 0) }
+  res.json({ members, active, reviews, dayPasses, bank, connection: baileys ? connection.status() : null })
 })
 
 router.get('/members', async (req, res) => {

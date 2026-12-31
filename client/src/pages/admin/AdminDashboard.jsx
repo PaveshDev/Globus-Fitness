@@ -1,3 +1,5 @@
+import { useAuth } from '../../context/AuthContext.js'
+import WalkInDesk, { RegisterWalkIn } from './WalkInDesk.jsx'
 import SlipReview from './SlipReview.jsx'
 import ConnectionManager from './ConnectionManager.jsx'
 import BankDetails from '../../components/common/BankDetails.jsx'
@@ -7,12 +9,14 @@ import useApi from '../../hooks/useApi.js'
 import PaymentTable from '../../components/common/PaymentTable.jsx'
 import Pagination from '../../components/common/Pagination.jsx'
 import AdmissionReview from '../../components/common/AdmissionReview.jsx'
-import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
 
-const emptyWalkIn = { name: '', phone: '', password: '', cashCollected: false, whatsappConsent: false, groupConsent: false }
-
 export default function AdminDashboard() {
+  const { user } = useAuth()
+  return user.role === 'WALK_IN' ? <WalkInDesk /> : <FullDashboard />
+}
+
+function FullDashboard() {
   const [reviewId, setReviewId] = useState(null)
   const [decision, setDecision] = useState('')
   function openReview(id) { setReviewId(id); setPage(1); setView('slips') }
@@ -23,13 +27,6 @@ export default function AdminDashboard() {
   const [paymentMethod, setPaymentMethod] = useState('transfer')
   const [admitError, setAdmitError] = useState('')
   const admitDialog = useRef(null)
-  const walkInDialog = useRef(null)
-  const [walkInForm, setWalkInForm] = useState(emptyWalkIn)
-  const [walkInBusy, setWalkInBusy] = useState(false)
-  const [walkInError, setWalkInError] = useState('')
-  const [createdCredentials, setCreatedCredentials] = useState(null)
-  const [copied, setCopied] = useState(false)
-
   const overview = useApi('/admin/overview')
   const result = useApi(`/admin/${view === 'slips' ? 'agents/slips' : view}?page=${page}${view === 'slips' && reviewId ? '&id=' + encodeURIComponent(reviewId) : ''}`)
 
@@ -56,44 +53,11 @@ export default function AdminDashboard() {
     }
   }
 
-  async function handleWalkInSubmit(e) {
-    e.preventDefault()
-    setWalkInBusy(true)
-    setWalkInError('')
-    try {
-      const res = await api('/admin/members/walk-in', {
-        method: 'POST',
-        body: walkInForm,
-      })
-      setCreatedCredentials({ ...res.credentials, cashCollected: res.cashCollected })
-      refresh()
-    } catch (err) {
-      setWalkInError(err.message || 'Failed to register walk-in member.')
-    } finally {
-      setWalkInBusy(false)
-    }
-  }
-
-  function copyCredentials() {
-    if (!createdCredentials) return
-    const text = `Globus Fitness Member Login:\nPhone: ${createdCredentials.displayPhone || createdCredentials.phone}\nPassword: ${createdCredentials.password}\nLogin URL: ${window.location.origin}/login`
-    navigator.clipboard?.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  function resetWalkInModal() {
-    walkInDialog.current.close()
-    setWalkInForm(emptyWalkIn)
-    setWalkInError('')
-    setCreatedCredentials(null)
-  }
-
   return (
     <section className="account-content admin-home">
       <div className="admin-title">
         <h1>Club dashboard<span>.</span></h1>
-        <button type="button" className="button button-primary button-small" onClick={()=>walkInDialog.current.showModal()}>+ Add walk-in member</button>
+        <RegisterWalkIn refresh={refresh} />
       </div>
       {overview.error ? <p role="alert">{overview.error} <button className="button button-outline" onClick={overview.reload}>Retry overview</button></p> :
         <div className="admin-overview">
@@ -104,6 +68,9 @@ export default function AdminDashboard() {
           {overview.data?.connection ? <ConnectionManager info={overview.data} compact /> :
             <p role="status">{overview.loading ? 'Checking WhatsApp…' : 'Manage messaging in AI agents.'}</p>}
         </div>}
+      {overview.data?.dayPasses?.count > 0 && <p className="account-notice">
+        Day passes sold today · {overview.data.dayPasses.count} · Rs. {(overview.data.dayPasses.amountMinor / 100).toLocaleString('en-US')} in cash
+      </p>}
       <div className="section-toolbar">
         <div className="record-filters" aria-label="Record type">
           {['members', 'slips', 'admissions', 'payments', 'agents'].map((item) => (
@@ -251,128 +218,7 @@ export default function AdminDashboard() {
           </div>
         </form>}
       </dialog>
-      {/* Walk-in Member Registration Modal */}
-        <dialog ref={walkInDialog} className="walkin-modal-backdrop" aria-labelledby="walkin-modal-title"
-          onCancel={event => { event.preventDefault(); if (!walkInBusy) resetWalkInModal() }}>
-          <div className="walkin-modal-card">
-            <div className="walkin-modal-header">
-              <h2 id="walkin-modal-title">
-                {createdCredentials ? '✓ Member Registered Successfully' : 'Register Walk-in Gym Member'}
-              </h2>
-              <button type="button" className="icon-button" disabled={walkInBusy} onClick={resetWalkInModal} aria-label="Close modal">
-                <Icon name="close" />
-              </button>
-            </div>
 
-            {!createdCredentials ? (
-              <form onSubmit={handleWalkInSubmit} className="walkin-modal-form">
-                <p className="modal-description">
-                  Enter the member’s own WhatsApp number. Admission stays pending until payment is verified.
-                </p>
-
-                <div className="field-group">
-                  <label htmlFor="walkin-name">Full Name *</label>
-                  <input 
-                    id="walkin-name" 
-                    type="text" 
-                    required 
-                    placeholder="e.g. Kasun Perera"
-                    value={walkInForm.name}
-                    onChange={(e) => setWalkInForm({ ...walkInForm, name: e.target.value })}
-                  />
-                </div>
-
-                <div>
-                  <div className="field-group">
-                    <label htmlFor="walkin-phone">Phone Number *</label>
-                    <input 
-                      id="walkin-phone" 
-                      type="tel" 
-                      required 
-                      placeholder="0771234567"
-                      value={walkInForm.phone}
-                      onChange={(e) => setWalkInForm({ ...walkInForm, phone: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="walkin-password">Initial Password (Optional)</label>
-                  <input 
-                    id="walkin-password" 
-                    type="password"
-                    autoComplete="new-password"
-                    minLength={8}
-                    maxLength={128}
-                    placeholder="Leave blank to generate"
-                    value={walkInForm.password}
-                    onChange={(e) => setWalkInForm({ ...walkInForm, password: e.target.value })}
-                  />
-                  <small style={{ color: '#94a3b8' }}>Use 8–128 characters with uppercase, lowercase and a number, or leave blank to generate a password.</small>
-                </div>
-
-                <label className="walkin-option">
-                  <input type="checkbox" name="cashCollected" checked={walkInForm.cashCollected}
-                    onChange={e => setWalkInForm({ ...walkInForm, cashCollected: e.target.checked })} />
-                  I collected Rs. 2,500 in cash. Activate the first 30 days now.
-                </label>
-                <label className="walkin-option">
-                  <input type="checkbox" name="whatsappConsent" checked={walkInForm.whatsappConsent}
-                    onChange={e => setWalkInForm({ ...walkInForm, whatsappConsent: e.target.checked })} />
-                  The member agreed to receive WhatsApp reminders and payment confirmations at the number above.
-                </label>
-                {walkInForm.whatsappConsent && <label className="agent-consent">
-                  <input type="checkbox" checked={walkInForm.groupConsent}
-                    onChange={e => setWalkInForm({ ...walkInForm, groupConsent: e.target.checked })} />
-                  The member agrees to join the WhatsApp group or receive an invite and understands their number may be visible.
-                </label>}
-
-                {walkInError && <p className="form-status error" role="alert">{walkInError}</p>}
-
-                <div className="modal-actions">
-                  <button type="button" className="button button-outline" onClick={resetWalkInModal} disabled={walkInBusy}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="button button-primary" disabled={walkInBusy}>
-                    {walkInBusy ? 'Registering…' : walkInForm.cashCollected ? 'Register & activate' : 'Register member'}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className="credentials-card">
-                <div className="credentials-success-badge">
-                  <span>✓ Member account created</span>
-                </div>
-                <p>Provide these login credentials to the member so they can access their profile on the website:</p>
-
-                <dl className="credentials-list">
-                  <div>
-                    <dt>Login Phone / Username</dt>
-                    <dd>{createdCredentials.displayPhone || createdCredentials.phone}</dd>
-                  </div>
-                  <div>
-                    <dt>Password</dt>
-                    <dd className="password-display">{createdCredentials.password}</dd>
-                  </div>
-                  <div>
-                    <dt>Admission Status</dt>
-                    <dd>{createdCredentials.cashCollected ? 'Paid in cash • 30 days active' : 'Rs. 2,500 due • See dashboard for bank details'}</dd>
-                  </div>
-                </dl>
-
-                <div className="modal-actions" style={{ marginTop: '20px' }}>
-                  <button type="button" className="button button-outline" onClick={copyCredentials}>
-                    <Icon name={copied ? 'check' : 'copy'} />
-                    <span>{copied ? 'Copied to Clipboard!' : 'Copy Credentials'}</span>
-                  </button>
-                  <button type="button" className="button button-primary" onClick={resetWalkInModal}>
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </dialog>
     </section>
   )
 }

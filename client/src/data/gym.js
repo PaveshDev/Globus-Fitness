@@ -70,7 +70,7 @@ export const equipment = [
 ]
 
 // Owner-provided prices. Keep plan terms here for the future membership phase.
-export const monthlyFee = 2500
+export const monthlyFee = 3000
 export const dayPassFee = 150
 
 export function formatPrice(value) {

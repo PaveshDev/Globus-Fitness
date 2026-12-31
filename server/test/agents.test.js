@@ -372,11 +372,11 @@ test('chat language follows the current message and formats localized notices', 
     assert.equal(languageOf(text), lang)
     assert.ok(reply(fallback(text)).includes(hours))
     assert.ok(renderMessage('ack',member,null,null,undefined,lang).includes(receipt))
-    const plan = {id:'monthly',title:'Monthly membership',amountMinor:250000}
+    const plan = {id:'monthly',title:'Monthly membership',amountMinor:300000}
     const reminder = renderMessage('renewal', member, null, null, undefined, lang, {
       plan, coverage: '31/01/2027 – 02/03/2027',
     })
-    assert.match(reminder, /LKR 2,500/)
+    assert.match(reminder, /LKR 3,000/)
     assert.match(reminder, /31\/01\/2027 – 02\/03\/2027/)
     assert.doesNotMatch(reminder, /undefined|\{\w+\}/)
     if (lang !== 'en') assert.doesNotMatch(reminder, /Monthly membership|Account holder|Renewal reminder/)
@@ -393,10 +393,10 @@ test('admission and renewal reminders use the correct windows and receipt routes
     assert.equal(reminderWindow(start, at(hours)-1), hours === 24 ? null : hours === 46 ? 'admission24' : 'admission46')
   }
   const member = { user:{createdAt:start,name:'Sam'},expiry:new Date(at(720)) }
-  const plan = {id:'monthly', title:'Monthly membership',amountMinor:250000}
+  const plan = {id:'monthly', title:'Monthly membership',amountMinor:300000}
   for (const language of ['en','si','ta','singlish']) {
     for (const type of ['admission24','admission46']) {
-      const text = renderMessage(type, member, null, plan, undefined, language)
+      const text = renderMessage(type, member, null, { amountMinor: 250000 }, undefined, language)
       assert.match(text, /22 Dec 2026.*10:00/)
       assert.match(text, /WhatsApp/)
       assert.match(text, /2,500/)

@@ -18,7 +18,7 @@ export default function MembershipSection() {
           <article className="plan-card monthly-plan">
             <h3>Monthly membership</h3>
             <p className="plan-price">{formatPrice(monthlyFee)} <span>/ 30 days</span></p>
-            <p>Your one-time admission fee covers your first 30 days from registration. Pay within 48 hours, then renew for {formatPrice(monthlyFee)} every 30 days.</p>
+            <p>Your one-time Rs. 2,500 admission fee covers your first 30 days from registration. Pay within 48 hours, then renew for {formatPrice(monthlyFee)} every 30 days.</p>
             <Link to="/register" className="button button-primary" aria-label="Register for monthly membership">
               Register<Icon name="arrow" />
             </Link>
