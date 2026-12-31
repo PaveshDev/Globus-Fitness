@@ -27,7 +27,18 @@ export function queueSecurityMessage(tx, userId, type, challengeId = randomUUID(
 }
 
 export async function securityMessage(tx, job, member) {
-  if (job.agent !== recoveryAgent || member.user.role !== 'MEMBER') return null
+  if (job.agent !== recoveryAgent) return null
+  if (job.payload.type === 'staff-welcome') {
+    if (member.user.role !== 'WALK_IN') return null
+    return {
+      phone: member.user.phone,
+      body: '*Welcome to the Globus Fitness team!* 🎉\n\nCongratulations! You now have walk-in staff access.\n\n' +
+        'You can register walk-in members and record cash payments for admissions, monthly renewals and day passes.\n\n' +
+        'Sign in with your phone number and the new staff password set with your administrator.\n' +
+        env.clientOrigin.replace(/\/$/, '') + '/login\n\nKeep your password private.',
+    }
+  }
+  if (member.user.role !== 'MEMBER') return null
   const { type, challengeId } = job.payload
   const phone = member.user.phone
   if (type === 'verification') {

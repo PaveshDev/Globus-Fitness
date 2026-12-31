@@ -162,7 +162,8 @@ export async function sendText(manager, payload, key) {
     if (!member && security) member = {
       user: await tx.user.findUnique({ where: { id: job.userId }, select: { phone: true, role: true } }),
     }
-    if (member?.user?.role !== 'MEMBER') throw new Blocked('recipient-changed')
+    const staffWelcome = security && job.payload.type === 'staff-welcome'
+    if (member?.user?.role !== (staffWelcome ? 'WALK_IN' : 'MEMBER')) throw new Blocked('recipient-changed')
     if (job.payload.type === 'group-invite') {
       const paid = await admissionStatus(job.userId, tx)
       if (job.agent !== 7 || paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId ||

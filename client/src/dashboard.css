@@ -493,3 +493,21 @@
   .dashboard .desk-cash :is(input:not([type=checkbox]),select) { min-width: 0; width: 100%; font-size: 16px; }
   .dashboard .admin-stats dd { font-size: clamp(17px, 4vw, 24px); }
 }
+
+.desk-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.phone-search [aria-live] { color: var(--club-muted); font-size: 14px; line-height: 1.5; }
+.phone-results { display: grid; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.phone-results button {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px 12px;
+  flex-wrap: wrap; text-align: left; background: var(--surface); color: inherit;
+  min-height: 48px; padding: 10px 12px; border: 0; cursor: pointer;
+}
+.phone-results button + button { border-top: 1px solid var(--line); }
+.phone-results button:is(:hover,:focus-visible) { outline: 2px solid var(--club-gold); outline-offset: -2px; }
+.phone-results strong, .matched-person strong { color: var(--club-gold); overflow-wrap: anywhere; }
+.matched-person { padding: 10px 12px; border-left: 3px solid var(--club-gold); background: #ffffff08; }
+.matched-person p { margin: 4px 0 0; }
+@media (max-width: 680px) {
+  .desk-actions { width: 100%; gap: 8px; }
+  .desk-actions > button { width: 100%; }
+}

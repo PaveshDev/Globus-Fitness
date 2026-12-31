@@ -1,6 +1,6 @@
 import { bank, baileys } from '../agents/config.js'
 import { connection } from '../agents/providers/baileysConnection.js'
-import { manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
+import { audit, manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
 import { adminAgents } from '../agents/admin.js'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -8,9 +8,11 @@ import { Router } from 'express'
 import { db } from '../config/database.js'
 import { env } from '../config/env.js'
 import { requireAuth } from '../middleware/authMiddleware.js'
+import { rateLimit } from '../middleware/security.js'
+import { queueSecurityMessage } from '../agents/accountRecovery.js'
 import { requireAdmin } from '../middleware/roleMiddleware.js'
 import { listPayments } from '../services/paymentService.js'
-import { userSelect, hashPassword, httpError } from '../utils/index.js'
+import { userSelect, hashPassword, verifyPassword, httpError } from '../utils/index.js'
 import { registration, isUuid, normalizePhone } from '../validators/index.js'
 import { listAdmissions, confirmAdmissionNotification } from '../services/admissionService.js'
 
@@ -64,7 +66,7 @@ router.post('/members/cash', requireDesk, async (req, res) => {
   const { planId, confirmed, amountMinor, idempotencyKey } = req.body || {}
   const phone = normalizePhone(req.body?.phone)
   if (!['admission', 'monthly', 'day-pass'].includes(planId) || confirmed !== true ||
-      !isUuid(idempotencyKey) || (planId !== 'day-pass' && !phone))
+      !isUuid(idempotencyKey) || (planId !== 'day-pass' && (!phone || !isUuid(req.body.memberId))))
     throw httpError(400, 'Check the payment details and confirm cash collection.')
   const sandbox = env.payhere.sandbox
   await serializable(async tx => {
@@ -77,6 +79,7 @@ router.post('/members/cash', requireDesk, async (req, res) => {
     }
     const user = await tx.user.findUnique({ where: { phone }, select: userSelect })
     if (user?.role !== 'MEMBER') throw httpError(404, 'No member found. Check the number or select First admission for a new member.')
+    if (user.id !== req.body.memberId) throw httpError(409, 'The member number changed. Select the member again.')
     const where = { userId: user.id, sandbox }
     if (await tx.payment.count({ where: { ...where, status: 'PENDING' } }))
       throw httpError(409, 'Payment in progress. Ask the main administrator before collecting cash.')
@@ -98,8 +101,69 @@ router.post('/members/cash', requireDesk, async (req, res) => {
   res.status(201).json({ planId, amountMinor })
 })
 
+// Keep numbers out of request URLs. Desk searches only return member identities.
+async function lookupPhone(req, res, membersOnly) {
+  const raw = req.body?.phone
+  if (typeof raw !== 'string' || !/^\+?[\d ()-]{4,25}$/.test(raw))
+    throw httpError(400, 'Enter a Sri Lankan phone number.')
+  const local = raw.replace(/\D/g, '').replace(/^(?:94|0)/, '')
+  if (!/^[1-9]\d{3,8}$/.test(local) || (membersOnly && local.length < 6))
+    throw httpError(400, 'Check the phone number.')
+  const phone = '94' + local
+  const matches = await db.user.findMany({
+    where: { phone: { startsWith: phone }, ...(membersOnly && { role: 'MEMBER' }) },
+    select: { id: true, phone: true, name: true, role: !membersOnly },
+    orderBy: { phone: 'asc' }, take: 6,
+  })
+  res.json({ matches, complete: local.length === 9, phone })
+}
+
+const searchLimit = rateLimit(90, 60000, req => req.user.id)
+router.post('/members/lookup', requireDesk, searchLimit, (req, res) => lookupPhone(req, res, true))
+
 // All other admin operations, including future routes, require full admin access.
 router.use(requireAdmin)
+router.post('/staff/lookup', searchLimit, (req, res) => lookupPhone(req, res, false))
+
+router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req, res) => {
+  const { phone: input, memberId, password, name, adminPassword, confirmed } = req.body || {}
+  const phone = normalizePhone(input)
+  if (confirmed !== true || !phone || (memberId !== null && !isUuid(memberId)))
+    throw httpError(400, 'Check the number and confirm walk-in access.')
+  if (typeof adminPassword !== 'string' || !adminPassword || adminPassword.length > 128)
+    throw httpError(400, 'Enter your administrator password.')
+  const actor = await db.user.findUnique({ where: { id: req.user.id }, select: { passwordHash: true } })
+  if (!actor || !await verifyPassword(adminPassword, actor.passwordHash))
+    throw httpError(403, 'Administrator password is incorrect.')
+  if (password === adminPassword) throw httpError(400, 'Choose a separate staff password.')
+  const valid = registration({ name: memberId ? 'Existing member' : name, phone, password })
+  const passwordHash = await hashPassword(valid.password)
+  const result = await serializable(async tx => {
+    if (!await tx.user.count({ where: {
+      id: req.user.id, role: 'ADMIN', passwordHash: actor.passwordHash,
+      sessions: { some: { id: req.sessionId, expiresAt: { gt: new Date() } } },
+    } })) throw httpError(403, 'Sign in again to assign staff.')
+    const existing = await tx.user.findUnique({ where: { phone }, select: { id: true, role: true, passwordHash: true } })
+    if ((existing?.id ?? null) !== memberId)
+      throw httpError(409, 'The registration changed. Look up this number again.')
+    if (existing && existing.role !== 'MEMBER')
+      throw httpError(409, 'This number already has staff access.')
+    if (existing && await verifyPassword(password, existing.passwordHash))
+      throw httpError(400, 'Choose a new password for the staff account.')
+    const data = { role: 'WALK_IN', passwordHash }
+    const user = existing
+      ? await tx.user.update({ where: { id: memberId, role: 'MEMBER', phone }, data, select: userSelect })
+      : await tx.user.create({ data: { ...data, name: valid.name, phone }, select: userSelect })
+    if (existing) {
+      await tx.session.deleteMany({ where: { userId: user.id } })
+      await tx.accountChallenge.deleteMany({ where: { userId: user.id } })
+    }
+    await audit(tx, 0, 'staff.walk-in.assigned', user.id, req.user.id)
+    const job = baileys && await queueSecurityMessage(tx, user.id, 'staff-welcome')
+    return { user, queued: job && job.state === 'pending' }
+  })
+  res.status(memberId ? 200 : 201).json(result)
+})
 router.use('/agents', adminAgents)
 router.get('/payments', async (req, res) => res.json(await listPayments(null, req.query.page)))
 router.get('/admissions', async (req, res) => res.json(await listAdmissions(req.query.page)))

@@ -1,4 +1,5 @@
 import { useAuth } from '../../context/AuthContext.js'
+import StaffRegistration from './StaffRegistration.jsx'
 import WalkInDesk, { RegisterWalkIn } from './WalkInDesk.jsx'
 import { formatPrice } from '../../data/gym.js'
 import SlipReview from './SlipReview.jsx'
@@ -59,7 +60,10 @@ function FullDashboard() {
     <section className="account-content admin-home">
       <div className="admin-title">
         <h1>Club dashboard<span>.</span></h1>
-        <RegisterWalkIn refresh={refresh} />
+        <div className="desk-actions">
+          <StaffRegistration refresh={refresh} />
+          <RegisterWalkIn refresh={refresh} />
+        </div>
       </div>
       {overview.error ? <p role="alert">{overview.error} <button className="button button-outline" onClick={overview.reload}>Retry overview</button></p> :
         <div className="admin-overview">

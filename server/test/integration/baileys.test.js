@@ -13,6 +13,7 @@ test(
   { skip: !local },
   async (t) => {
     const phone = '9471' + randomInt(1000000, 9999999)
+    const newStaff = '9472' + phone.slice(4), promote = '9473' + phone.slice(4)
     const cash = '9476' + phone.slice(4),
       unpaid = '9477' + phone.slice(4)
     const id = randomUUID()
@@ -24,7 +25,7 @@ test(
       WHATSAPP_LIVE_SEND_ENABLED: 'false',
       BAILEYS_SESSION_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
       BAILEYS_SESSION_ID: id,
-      BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid].join(','),
+      BAILEYS_TEST_RECIPIENTS: [phone, cash, unpaid, newStaff, promote].join(','),
       BAILEYS_MAX_MESSAGES_PER_MINUTE: '30',
       ENABLE_BACKGROUND_WORKERS: 'false',
       AI_ENABLED: 'false',
@@ -123,19 +124,20 @@ test(
       await resumed.release(false, true)
       assert.equal(await idleState(), 'pairing-required')
       assert.equal((await db.whatsAppSession.findUnique({ where: { id } })).auth, null)
-      const register = async (number, whatsappConsent) => {
+      const adminPassword = randomUUID() + 'Aa1'
+      const register = async (number, whatsappConsent, password = randomUUID() + 'A7a') => {
         const r = await post('/auth/register', {
           name: 'Test Athlete',
           phone: number,
           nic: '99' + number.slice(1),
-          password: randomUUID() + 'A7a',
+          password,
           whatsappConsent, groupConsent: true,
         })
         assert.equal(r.status, 201)
         return { ...(await r.json()).user, cookie: r.headers.get('set-cookie').split(';')[0] }
       }
       const user = await register(phone, true)
-      const admin = await register('9470' + phone.slice(4), false)
+      const admin = await register('9470' + phone.slice(4), false, adminPassword)
       await db.user.update({ where: { id: admin.id }, data: { role: 'ADMIN' } })
       const get = (path, cookie) => fetch(base + path, { headers: { cookie } })
       assert.equal((await get('/admin/overview', user.cookie)).status, 403)
@@ -507,6 +509,40 @@ test(
       assert.match(chosen, /நீங்கள் தேர்ந்தெடுத்த திட்டம்/)
       assert.match(chosen, /கணக்கு எண்/)
       assert.doesNotMatch(chosen, /Account number|Monthly membership/)
+      const candidate = await register(promote, false)
+      const lookup = '/admin/staff/lookup'
+      const assign = '/admin/staff'
+      const password = randomUUID() + 'Aa1'
+      const fields = { confirmed: true, phone: promote, memberId: candidate.id, adminPassword, password, role: 'ADMIN' }
+      assert.equal((await post(lookup, { phone: promote }, user.cookie)).status, 403)
+      assert.equal((await post(assign, fields, user.cookie)).status, 403)
+      const found = await (await post(lookup, { phone: '0' + promote.slice(2) }, admin.cookie)).json()
+      assert.equal(found.matches[0].id, candidate.id)
+      assert.equal(found.matches[0].passwordHash, undefined)
+      assert.equal((await post(assign, { ...fields, adminPassword: password }, admin.cookie)).status, 403)
+      assert.equal((await post(assign, { ...fields, memberId: admin.id }, admin.cookie)).status, 409)
+      assert.equal((await post(assign, { ...fields, memberId: admin.id, phone: admin.phone }, admin.cookie)).status, 409)
+      const promoted = await post(assign, fields, admin.cookie)
+      assert.equal(promoted.status, 200)
+      assert.equal((await promoted.json()).user.role, 'WALK_IN')
+      assert.equal((await get('/auth/me', candidate.cookie)).status, 401)
+      assert.equal((await post(assign, fields, admin.cookie)).status, 409)
+      const staffLogin = await post('/auth/login', { phone: promote, password })
+      assert.equal(staffLogin.status, 200)
+      const staffCookie = staffLogin.headers.get('set-cookie').split(';')[0]
+      assert.equal((await post(lookup, { phone: promote }, staffCookie)).status, 403)
+      assert.equal((await post(assign, fields, staffCookie)).status, 403)
+      const createdStaff = await post(assign, { ...fields, name: 'New staff', memberId: null, phone: newStaff }, admin.cookie)
+      assert.equal(createdStaff.status, 201)
+      const account = await createdStaff.json()
+      assert.equal(account.queued, true)
+      assert.equal(await db.payment.count({ where: { userId: account.user.id } }), 0)
+      await drain()
+      for (const number of [promote, newStaff]) {
+        const greetings = sent.filter(m => m.jid === number + '@s.whatsapp.net' && m.content.text.includes('walk-in staff access'))
+        assert.equal(greetings.length, 1)
+        assert.ok(!greetings[0].content.text.includes(password))
+      }
       let attempts = 0
       sock.sendMessage = async () => {
         attempts++

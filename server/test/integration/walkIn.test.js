@@ -88,9 +88,21 @@ test('walk-in cashier can only create members and record confirmed cash', { skip
   cookie = staffCookie
   const created = await call('admin/members/walk-in', { name: 'Test walk in', phone, role: 'ADMIN', cashCollected: false })
   assert.equal(created.status, 201)
-  assert.equal((await created.json()).user.role, 'MEMBER')
+  const member = (await created.json()).user
+  assert.equal(member.role, 'MEMBER')
+  const lookup = value => call('admin/members/lookup', { phone: value })
+  assert.equal((await lookup('077')).status, 400)
+  assert.deepEqual((await (await lookup(desk.phone)).json()).matches, [])
+  const partial = await (await lookup('0' + phone.slice(2, 9))).json()
+  assert.equal(partial.complete, false)
+  assert.ok(partial.matches.some(row => row.id === member.id))
+  const exact = await (await lookup('+' + phone)).json()
+  assert.deepEqual(exact.matches, [{ id: member.id, phone, name: member.name }])
+  assert.equal((await call('admin/members/cash', {
+    planId: 'admission', memberId: firstId, amountMinor: 250000, phone, confirmed: true, idempotencyKey: randomUUID(),
+  })).status, 409)
   const record = (planId, amountMinor, confirmed = true, idempotencyKey = randomUUID()) =>
-    call('admin/members/cash', { planId, amountMinor, phone, confirmed, idempotencyKey })
+    call('admin/members/cash', { planId, memberId: member.id, amountMinor, phone, confirmed, idempotencyKey })
   assert.equal((await record('day-pass', 15000, true, passId)).status, 201)
   assert.equal((await record('admission', 250000, false)).status, 400)
   assert.equal((await record('admission', 250000)).status, 201)

@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react'
+import PhoneLookup from './PhoneLookup.jsx'
+import usePhoneLookup from '../../hooks/usePhoneLookup.js'
 import Icon from '../../components/common/Icon.jsx'
 import { api } from '../../services/api.js'
 import { dayPassFee, monthlyFee, formatPrice } from '../../data/gym.js'
@@ -187,8 +189,10 @@ export default function WalkInDesk() {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [existing, setExisting] = useState(false)
-  const [unmatched, setUnmatched] = useState(false)
   const newMember = plan === 'admission' && !existing
+  const needsMember = plan !== 'day-pass' && !newMember
+  const lookup = usePhoneLookup(needsMember ? phone : '')
+  const ready = !needsMember || !!lookup.selected
   const request = useRef(null)
   function choose(value) {
     reset()
@@ -200,12 +204,11 @@ export default function WalkInDesk() {
     setConfirmed(false)
     setError('')
     setMessage('')
-    setUnmatched(false)
     request.current = null
   }
   async function collect(event) {
     event.preventDefault()
-    if (busy || !confirmed) return
+    if (busy || !confirmed || !ready) return
     setBusy(true)
     setError('')
     const form = event.currentTarget
@@ -220,13 +223,12 @@ export default function WalkInDesk() {
         form.elements.namedItem('name').value = ''
         form.elements.namedItem('password').value = ''
       } else await api('/admin/members/cash', { method: 'POST', body: {
-        planId: plan, phone, confirmed, amountMinor: fees[plan] * 100, idempotencyKey: request.current,
+        planId: plan, phone, memberId: lookup.selected?.id, confirmed, amountMinor: fees[plan] * 100, idempotencyKey: request.current,
       } })
       reset()
       setMessage(titles[plan] + (phone ? ' for ' + phone : '') + ' recorded. Cash received ' + formatPrice(fees[plan]) + '.' + (newMember ? ' Member activated. Check WhatsApp for the welcome and login details.' : ''))
       setPhone('')
     } catch (err) {
-      setUnmatched(err.status === 404 && !newMember)
       setError(err.message)
     } finally {
       setBusy(false)
@@ -254,7 +256,9 @@ export default function WalkInDesk() {
         {newMember && <label className="field-group">Full name
           <input name="name" required minLength={2} maxLength={120} disabled={busy} autoComplete="off" onChange={reset} />
         </label>}
-        {plan !== 'day-pass' && <label className="field-group">{newMember ? 'WhatsApp number' : 'Registered phone number'}
+        {needsMember && <PhoneLookup lookup={lookup} value={phone} disabled={busy}
+          onChange={value => { reset(); setPhone(value) }} />}
+        {newMember && <label className="field-group">WhatsApp number
           <input type="tel" required disabled={busy} maxLength={25} value={phone}
             onChange={e => { reset(); setPhone(e.target.value) }} />
         </label>}
@@ -267,14 +271,14 @@ export default function WalkInDesk() {
           <p>Confirm the WhatsApp number with the member. They’ll receive a welcome message, a one-time login password and group access. Other group members may see their number.</p>
         </>}
         <label className="walkin-option">
-          <input type="checkbox" required disabled={busy} checked={confirmed}
+          <input type="checkbox" required disabled={busy || !ready} checked={confirmed}
             onChange={e => { setMessage(''); setConfirmed(e.target.checked) }} />
           I received {formatPrice(fees[plan])} in cash.
         </label>
         {error && <p role="alert" className="form-status error">{error}</p>}
-        {unmatched && <button className="button button-outline" type="button" onClick={() => choose('admission')}>Register this number</button>}
+        {needsMember && lookup.complete && !lookup.selected && <button className="button button-outline" type="button" onClick={() => choose('admission')}>Register this number</button>}
         {message && <p role="status" className="account-notice">{message}</p>}
-        <button className="button button-primary" disabled={busy || !confirmed}>{busy ? 'Recording…' : newMember ? 'Register and activate' : 'Record payment'}</button>
+        <button className="button button-primary" disabled={busy || !ready || !confirmed}>{busy ? 'Recording…' : newMember ? 'Register and activate' : 'Record payment'}</button>
       </form>
     </section>
   )
