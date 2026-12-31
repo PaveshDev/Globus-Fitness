@@ -13,7 +13,7 @@ export function reminderWindow(createdAt, now) {
 export function eligibleAdmission(now) {
   const window = { gt: new Date(+now - 2 * day), lte: new Date(+now - day) }
   return {
-    sandbox, registeredHere: true, phase: 'REGISTERED_UNPAID',
+    sandbox, complimentarySince: null, registeredHere: true, phase: 'REGISTERED_UNPAID',
     proofAt: null, start: null, expiry: null, optedAt: { not: null }, stoppedAt: null,
     user: {
       OR: [{ role: 'MEMBER', createdAt: window }, { role: 'WALK_IN', staffMemberSince: window }],
@@ -21,6 +21,17 @@ export function eligibleAdmission(now) {
         sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] },
         receipt: null,
       } },
+    },
+  }
+}
+
+export function inactiveStaff(now) {
+  const where = eligibleAdmission(now)
+  return {
+    ...where,
+    user: {
+      role: 'WALK_IN', staffMemberSince: { lte: new Date(+now - 2 * day) },
+      payments: where.user.payments,
     },
   }
 }
@@ -35,6 +46,14 @@ export async function incomingPending(client, userId) {
 
 export async function scheduleAdmissionReminders(client, now) {
   if (!baileys || !cfg.WHATSAPP_ENABLED) return
+  const inactive = await client.agentMembership.findMany({
+    where: inactiveStaff(now), select: { userId: true },
+  })
+  for (const { userId } of inactive) {
+    const id = 'staff-inactive:' + userId
+    if (!await client.agentJob.findUnique({ where: { key: jobKey('send', id) } }) && !await incomingPending(client, userId))
+      await enqueue(client, 2, 'send', id, userId, { type: 'staff-inactive' })
+  }
   const members = await client.agentMembership.findMany({
     where: eligibleAdmission(now),
     select: { userId: true, user: { select: { createdAt: true, staffMemberSince: true } } },

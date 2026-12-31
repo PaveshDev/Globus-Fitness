@@ -1,9 +1,9 @@
 import { hasMembership } from '../services/memberAccess.js'
 import { env } from '../config/env.js'
 import { deskPassword } from './accountRecovery.js'
-import { reminderTypes, reminderWindow, eligibleAdmission, incomingPending } from './admissionReminders.js'
+import { reminderTypes, reminderWindow, eligibleAdmission, inactiveStaff, incomingPending } from './admissionReminders.js'
 import { wordsFor, planName, bankBlock, languageOf } from './chatCopy.js'
-import { memberAnswer, personalIntents } from './memberAnswers.js'
+import { staffNotice, memberAnswer, personalIntents } from './memberAnswers.js'
 export { memberReply } from './memberAnswers.js'
 import { renderMessage, getGreeting } from './messages.js'
 import { Blocked } from './providers/dialog360Provider.js'
@@ -112,6 +112,7 @@ const planCopy = {
 }
 
 export function planReply({ rows, status }, language, dayOnly) {
+  if (status === 'COMPLIMENTARY' && !dayOnly) return staffNotice(true, language)
   const w = wordsFor(language)
   const [title, daily, walkIn, admission, pending, renew] = planCopy[language] || planCopy.en
   const month = rows.find(row => row.id === 'monthly')
@@ -144,6 +145,8 @@ export async function incoming(job) {
       type: 'reply',
       notice: 'upload',
     })
+  if (p.complimentarySince && (payload.media || payload.text === '1'))
+    return enqueue(db, 1, 'send', key, userId, { type: 'complimentary' })
   if (payload.media) {
     if ((await admissionStatus(userId)).status === 'APPROVED' && !p.selected) {
       await enqueue(db, 1, 'human', key, userId, { reason: 'Receipt received without plan selection' })
@@ -282,6 +285,11 @@ export async function dispatch(job, client = db) {
     : job.payload
   if (member?.user?.staffMemberSince) member.user.createdAt = member.user.staffMemberSince
   if (!member || (member.optedAt && new Date(member.optedAt) > job.created && type !== 'expiry')) return null
+  if (member.complimentarySince && !['test', 'reply', 'complimentary'].includes(type)) return null
+  if (type === 'complimentary' && !member.complimentarySince) return null
+  if (type === 'staff-inactive' && !await client.agentMembership.findFirst({
+    where: { ...inactiveStaff(new Date()), userId: job.userId }, select: { userId: true },
+  })) return null
   if (intent === 'fitness' && !await coachingAllowed(client, member)) return null
   if (type === 'test' && (cfg.WHATSAPP_MODE === 'live' || !recipients.includes(member.user?.phone)))
     return null
@@ -383,6 +391,7 @@ export async function dispatch(job, client = db) {
     })
     language = recent?.payload.language || 'en'
   }
+  if (type === 'staff-inactive' || type === 'complimentary') body = staffNotice(type === 'complimentary', language)
   if (notice) body = wordsFor(language)[notice]
   // Read current, sender-scoped facts only at delivery. Never send these fields to Groq.
   if (type === 'reply' && (personalIntents.includes(intent) || intent === 'admission')) {
@@ -411,6 +420,8 @@ export async function dispatch(job, client = db) {
     (baileys || dialog) && type === 'welcome' ? await getGreeting(client) : undefined,
     language, messageData,
   )
+  if (type === 'approval' && member.user?.staffMemberSince && +member.start > +member.user.staffMemberSince)
+    message = 'Payment confirmed! Your first 30 days start on approval.\nCoverage: ' + dateText(member.start) + ' - ' + dateText(member.expiry)
   if (type === 'approval' && baileys && member.optedAt && !member.stoppedAt) {
     const row = await client.accountChallenge.findFirst({ where: {
       userId: job.userId, purpose: 'walk-in', phone, expiresAt: { gt: new Date() },

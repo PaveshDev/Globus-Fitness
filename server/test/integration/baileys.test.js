@@ -619,11 +619,23 @@ test(
       assert.equal((await post(assign, enrollment, admin.cookie)).status, 409)
       const options = await (await get('/payments/options', desk)).json()
       assert.equal(options.admission.status, 'PAYMENT_REQUIRED')
+      await db.user.update({ where: { id: account.user.id }, data: {
+        staffMemberSince: new Date(Date.now() - 49 * 3600000),
+      } })
+      assert.equal((await (await get('/payments/options', desk)).json()).admission.overdue, true)
+      await remind()
+      await remind()
+      await drain()
+      assert.equal(sent.filter(m => m.jid === newStaff + '@s.whatsapp.net' && m.content.text.includes('gym membership is inactive')).length, 1)
+      const approvalTime = Date.now()
       const forStaff = { ...ownCash, phone: newStaff, memberId: account.user.id }
       assert.equal((await post('/admin/members/cash', forStaff, staffCookie)).status, 201)
-      assert.equal((await (await get('/payments/options', desk)).json()).admission.status, 'APPROVED')
+      const late = await (await get('/payments/options', desk)).json()
+      assert.equal(late.admission.status, 'APPROVED')
+      assert.ok(Date.parse(late.membership.start) >= approvalTime)
+      assert.equal(Date.parse(late.membership.expiry) - Date.parse(late.membership.start), 30 * 86400000)
       assert.equal((await post('/admin/members/cash', { ...forStaff, planId: 'monthly', amountMinor: oldFees.monthly * 100, idempotencyKey: randomUUID() }, desk)).status, 403)
-      const both = await post(assign, { ...fields, name: 'Both', memberId: null, phone: '9475' + phone.slice(4), enroll: true }, admin.cookie)
+      const both = await post(assign, { ...fields, name: 'Both', memberId: null, phone: '9475' + phone.slice(4), coverage: 'complimentary' }, admin.cookie)
       assert.equal(both.status, 201)
       const dual = (await both.json()).user
       assert.ok(dual.staffMemberSince)
@@ -633,6 +645,10 @@ test(
       assert.equal((await post(assign, replacement, admin.cookie)).status, 200)
       assert.equal(await db.payment.count({ where: { userId: dual.id } }), 0)
       await drain()
+      assert.ok(sent.some(m => m.jid === dual.phone + '@s.whatsapp.net' && m.content.text.includes('complimentary staff membership')))
+      assert.ok(!sent.some(m => m.jid === dual.phone + '@s.whatsapp.net' && m.content.text.includes('Awaiting payment')))
+      assert.equal((await post('/admin/members/cash', { ...forStaff, phone: dual.phone, memberId: dual.id,
+        idempotencyKey: randomUUID() }, desk)).status, 409)
       let attempts = 0
       sock.sendMessage = async () => {
         attempts++

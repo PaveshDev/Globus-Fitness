@@ -153,7 +153,11 @@ function FullDashboard() {
                       <td data-label="Phone">+{member.phone}</td>
 
                       <td data-label="Admission">
-                        {member.admissionStatus === 'APPROVED' ? (
+                        {member.admissionStatus === 'COMPLIMENTARY' ? (
+                          <span className="payment-status status-paid">Complimentary</span>
+                        ) : member.overdue ? (
+                          <span className="payment-status status-failed">Inactive · Admission unpaid</span>
+                        ) : member.admissionStatus === 'APPROVED' ? (
                           <span className="payment-status status-paid">Approved</span>
                         ) : member.admissionStatus === 'AWAITING_VERIFICATION' ? (
                           <span className="payment-status" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#fbbf24', borderColor: 'rgba(245, 158, 11, 0.3)' }}>
@@ -176,7 +180,7 @@ function FullDashboard() {
                       </td>
                       <td data-label="Registered">{new Date(member.createdAt).toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo' })}</td>
                       <td data-label="Action">
-                        {member.slipUrl && member.admissionStatus !== 'APPROVED' ? (
+                        {member.admissionStatus === 'COMPLIMENTARY' ? 'No fee due' : member.slipUrl && member.admissionStatus !== 'APPROVED' ? (
                           <button className="button button-outline button-small" onClick={()=>{openReview(member.slipUrl.split('/').pop())}}>Review receipt</button>
                         ) : member.role !== 'ADMIN' && member.admissionStatus !== 'APPROVED' ? (
                           <button 

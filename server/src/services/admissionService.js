@@ -5,6 +5,12 @@ import { isUuid } from '../validators/index.js'
 
 export async function admissionStatus(userId, client = db, excludeOrder) {
   const where = { userId, planId: 'admission', sandbox: env.payhere.sandbox }
+  const coverage = await client.agentMembership.findUnique({
+    where: { userId_sandbox: { userId, sandbox: where.sandbox } },
+    select: { complimentarySince: true },
+  })
+  if (coverage?.complimentarySince)
+    return { status: 'COMPLIMENTARY', since: coverage.complimentarySince, sandbox: where.sandbox }
   const select = { id: true, status: true, paidAt: true, billingAddress: true, admissionApproval: { select: { notifiedAt: true } } }
   
   const approved = await client.payment.findFirst({ where: { ...where, status: 'PAID', admissionApproval: { isNot: null } }, select })
@@ -55,6 +61,7 @@ export async function admissionStatus(userId, client = db, excludeOrder) {
 
 export async function enforceAdmission(userId, planId, client = db, excludeOrder) {
   const admission = await admissionStatus(userId, client, excludeOrder)
+  if (admission.status === 'COMPLIMENTARY') throw httpError(409, 'Complimentary staff membership is active. No payment is due.')
   if (planId === 'admission' && admission.status !== 'PAYMENT_REQUIRED') {
     throw httpError(409, admission.status === 'AWAITING_VERIFICATION'
       ? 'Your payment slip has already been submitted and is awaiting admin verification.'

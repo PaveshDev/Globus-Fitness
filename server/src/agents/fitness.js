@@ -67,7 +67,9 @@ function localMeal(text) {
 
 export async function coachingAllowed(client, member) {
   if (!member?.userId || member.sandbox !== sandbox || !member.optedAt || member.stoppedAt ||
-      !member.expiry || member.expiry <= new Date() || member.phase === 'SUSPICIOUS_REVIEW') return false
+      member.phase === 'SUSPICIOUS_REVIEW') return false
+  if (member.complimentarySince) return (await admissionStatus(member.userId, client)).status === 'COMPLIMENTARY'
+  if (!member.expiry || member.expiry <= new Date()) return false
   return (await admissionStatus(member.userId, client)).status === 'APPROVED'
 }
 

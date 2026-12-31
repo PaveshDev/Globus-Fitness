@@ -1,4 +1,4 @@
-import { hasMembership } from '../services/memberAccess.js'
+import { hasMembership, admissionOverdue } from '../services/memberAccess.js'
 import { bank } from '../agents/config.js'
 import { selectPlan, account, normalizeRef } from '../agents/supervisor.js'
 import { httpError } from '../utils/index.js'
@@ -27,7 +27,8 @@ function memberOnly(req, res, next) {
 
 router.get('/options', requireAuth, memberOnly, async (req, res) => {
   const admission = await admissionStatus(req.user.id)
-  const isAwaiting = admission.status === 'AWAITING_ADMIN' || admission.status === 'AWAITING_VERIFICATION'
+  admission.overdue = admission.status === 'PAYMENT_REQUIRED' && admissionOverdue(req.user.staffMemberSince)
+  const isAwaiting = admission.status === 'COMPLIMENTARY' || admission.status === 'AWAITING_ADMIN' || admission.status === 'AWAITING_VERIFICATION'
   const plans = await db.plan.findMany({
     where: { active: true, id: admission.status === 'APPROVED' ? 'monthly' : 'admission' },
     orderBy: [{ months: 'asc' }, { id: 'asc' }]

@@ -41,6 +41,18 @@ The language model can help interpret a question or suggest budget-friendly Sri 
 3. The recipient signs in with the phone number and code within 15 minutes. The setup session permits password creation only. After saving, sign in again with the new password.
 4. For a missing or expired invitation, check the WhatsApp connection and worker status. Look up the account under **Existing account** and choose **Resend one-time code**. Reissuing invalidates the earlier code. Active setup sessions must finish or expire first.
 
+### Staff membership options
+
+In **Manage walk-in staff**, the club administrator can select a new hire or look up an existing account by phone. Staff sign in once and use **My membership** for personal gym access.
+
+| Option | What happens |
+| --- | --- |
+| Staff only | Front desk access with no personal gym enrollment or admission reminders. |
+| Regular | Existing coverage stays in place. If admission remains unpaid after 48 hours without a pending receipt, WhatsApp sends one inactive notice and stops reminders. The staff login still works. Late admission starts 30 days of coverage on approval. |
+| Complimentary | The administrator grants gym access without recording a payment. Billing pauses and no admission or renewal is due. Revoking the grant restores regular billing using the original paid dates. |
+
+The system records grants and revocations in the audit log. Resolve pending receipt reviews before changing coverage. Staff cannot grant themselves access or record their own cash payments.
+
 ### Payments
 
 The one-time LKR 2,500 admission covers the first 30 days from membership registration. The administrator sets the monthly and day-pass prices in **Manage fees**. New quotes use the saved rates. Existing payments retain their recorded amounts.

@@ -22,6 +22,11 @@ function MembershipSummary() {
   const { admission, membership } = data
   const expiry = membership?.expiry && new Date(membership.expiry)
   const date = expiry?.toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo', dateStyle: 'medium' })
+  if (admission.status === 'COMPLIMENTARY') return <div>
+    <h1 id="profile-title">Complimentary membership</h1>
+    <p className="account-intro">Your staff membership is active. No admission or monthly payment is due.</p>
+    <Link className="button button-outline" to="/member/payments">View payment history</Link>
+  </div>
   const approved = admission.status === 'APPROVED'
   const pending = ['AWAITING_ADMIN', 'AWAITING_VERIFICATION'].includes(admission.status)
   const reviewing = membership?.phase === 'SUSPICIOUS_REVIEW'
@@ -30,8 +35,8 @@ function MembershipSummary() {
     return (
       <div className="admission-start">
         <div>
-          <h1 id="profile-title">Admission due<span>.</span></h1>
-          <p className="account-intro">Hi {user.name.split(' ')[0]}, your first 30 days start on your registration date. Pay the one-time Rs. 2,500 admission fee and send your receipt within 48 hours to confirm your membership.</p>
+          <h1 id="profile-title">{admission.overdue ? 'Membership inactive' : 'Admission due'}<span>.</span></h1>
+          <p className="account-intro">{admission.overdue ? 'Your front desk access is unchanged. Pay the Rs. 2,500 admission fee anytime. Your first 30 days start when the payment is approved.' : 'Your first 30 days start on your registration date. Pay the one-time Rs. 2,500 admission fee and send your receipt within 48 hours to confirm your membership.'}</p>
           <BankDetails bank={data.bank} amount="Rs. 2,500" reference={user.phone} />
         </div>
         <div className="admission-next">

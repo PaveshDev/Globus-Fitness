@@ -33,6 +33,19 @@ const colombo = date => dateText(date) + ' ' + date.toLocaleTimeString('en-GB', 
 }) + ' (UTC+05:30)'
 
 // Only the authenticated channel's membership supplies the owner. No model-generated query parameters.
+export function staffNotice(free, language) {
+  const copy = free ? {
+    en: 'Your complimentary staff membership is active. No admission or monthly payment is due.',
+    ta: 'உங்கள் இலவச ஊழியர் உறுப்பினர் சலுகை செயலில் உள்ளது. சேர்க்கை அல்லது மாதக் கட்டணம் தேவையில்லை.',
+    si: 'ඔබගේ නොමිලේ කාර්ය මණ්ඩල සාමාජිකත්වය සක්‍රියයි. ඇතුළත් වීමේ හෝ මාසික ගාස්තු අවශ්‍ය නැත.',
+  } : {
+    en: 'Your gym membership is inactive. Your front desk access is unchanged. Pay the Rs. 2,500 admission fee anytime. Your first 30 days start when payment is approved.',
+    ta: 'உங்கள் ஜிம் உறுப்பினர் நிலை செயலற்றது. ஊழியர் அணுகல் மாறாது. ரூ. 2,500 சேர்க்கைக் கட்டணத்தை எப்போது வேண்டுமானாலும் செலுத்தலாம். ஒப்புதல் கிடைத்த நாளிலிருந்து 30 நாட்கள் தொடங்கும்.',
+    si: 'ඔබගේ ජිම් සාමාජිකත්වය අක්‍රියයි. කාර්ය මණ්ඩල ප්‍රවේශය වෙනස් නොවේ. රු. 2,500 ඇතුළත් වීමේ ගාස්තුව ඕනෑම විටක ගෙවිය හැක. අනුමත වූ දින සිට දින 30 ආරම්භ වේ.',
+  }
+  return copy[language] || copy.en
+}
+
 export async function memberAnswer(client, member, intent, language, now = Date.now()) {
   const { userId, user } = member
   if (!userId || member.sandbox !== sandbox) throw Error('Missing membership scope')
@@ -55,6 +68,9 @@ export async function memberAnswer(client, member, intent, language, now = Date.
     return first + ['🧾 *' + (intent === 'lastPaid' ? w.lastPaid : words.history) + '*', ...rows.map(row =>
       [dateText(row.paidAt), planName(row.plan, language), money(row)].join(' · '))].join('\n\n')
   }
+  if (status === 'COMPLIMENTARY') return first + staffNotice(true, language)
+  if (status === 'PAYMENT_REQUIRED' && user.staffMemberSince && +user.staffMemberSince + 2 * day <= now)
+    return first + staffNotice(false, language) + '\n\n' + bankBlock(language)
   const latest = await client.payment.findFirst({
     where, orderBy: { createdAt: 'desc' }, select: { ...select, status: true },
   })

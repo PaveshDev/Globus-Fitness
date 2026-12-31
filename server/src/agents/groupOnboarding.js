@@ -79,11 +79,13 @@ async function recipient(job) {
     where: account(job.userId), include: { user: { select: { phone: true, role: true, staffMemberSince: true } } },
   })
   if (!member?.optedAt || member.stoppedAt || member.optedAt > job.created ||
-      !member.expiry || member.expiry <= new Date() || member.phase === 'SUSPICIOUS_REVIEW' ||
+      (!member.complimentarySince && (!member.expiry || member.expiry <= new Date())) || member.phase === 'SUSPICIOUS_REVIEW' ||
       !hasMembership(member.user) ||
       !eligible(member.user.phone)) return
   const paid = await admissionStatus(job.userId)
-  if (paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId) return
+  if (job.payload.complimentary) {
+    if (paid.status !== 'COMPLIMENTARY' || paid.since.toISOString() !== job.payload.complimentary) return
+  } else if (paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId) return
   const consent = await db.agentEvent.findFirst({
     where: { agent: 7, subject: job.userId, action: scope + 'group.opted-in' },
   })
@@ -119,8 +121,8 @@ export async function onboard(job) {
   // A valid invite can still work when the linked account cannot read the roster.
   // Never persist the private link or retry an already queued invitation.
   if (await recipient(job) !== phone) return 'suppressed'
-  await enqueue(db, 7, 'send', 'group-invite:' + job.userId, job.userId, {
-    type: 'group-invite', paymentId: job.payload.paymentId, groupId: id, linkHash: linkFingerprint(code),
+  await enqueue(db, 7, 'send', 'group-invite:' + job.userId + (job.payload.complimentary || ''), job.userId, {
+    type: 'group-invite', ...job.payload, groupId: id, linkHash: linkFingerprint(code),
   })
   return 'invite-queued'
 }
@@ -140,6 +142,6 @@ export async function inviteMember(job) {
   // The member may have joined manually while this invitation waited in the queue.
   const roster = await linkedGroup(sock, job.payload.groupId).catch(() => null)
   if (await participant(sock, roster, phone)) return null
-  const body = '🏋️ *Globus Fitness Club*\n\nYour admission is confirmed! Join our members’ WhatsApp group for club updates.\n\nhttps://chat.whatsapp.com/' + code
+  const body = '🏋️ *Globus Fitness Club*\n\nYour membership is active! Join our members’ WhatsApp group for club updates.\n\nhttps://chat.whatsapp.com/' + code
   return sendText(connection, { phone, body }, job.key)
 }

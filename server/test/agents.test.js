@@ -214,7 +214,7 @@ test('coaching needs active coverage and verified admission and never accepts ac
   const { coachingAllowed, coachingReply } = await import('../src/agents/fitness.js')
   const { sandbox } = await import('../src/agents/config.js')
   const member = { sandbox, userId: 'test', user: { name: 'Test Athlete' }, optedAt: new Date(), expiry: new Date(Date.now() + day) }
-  const client = { payment: { findFirst: async ({ where }) => where.admissionApproval ? { id: 'verified', admissionApproval: {} } : null } }
+  const client = { agentMembership: { findUnique: async () => null }, payment: { findFirst: async ({ where }) => where.admissionApproval ? { id: 'verified', admissionApproval: {} } : null } }
   assert.ok(await coachingAllowed(client, member))
   for (const change of [{ expiry: new Date(0) }, { expiry: null }, { stoppedAt: new Date() }, { phase: 'SUSPICIOUS_REVIEW' }, { sandbox: !sandbox }])
     assert.equal(await coachingAllowed(client, { ...member, ...change }), false)

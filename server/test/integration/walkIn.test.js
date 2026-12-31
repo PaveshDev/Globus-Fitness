@@ -111,6 +111,8 @@ test('walk-in cashier can only create members and record confirmed cash', { skip
   assert.equal((await record('monthly', 250000)).status, 409)
   assert.equal((await record('monthly', 300000)).status, 201)
   assert.equal((await record('monthly', 300000)).status, 409)
+  const coverageRequest = { memberId: desk.id, phone: desk.phone, coverage: 'complimentary', previousCoverage: 'staff', adminPassword: password }
+  assert.equal((await call('admin/staff', coverageRequest)).status, 403)
   await db.user.update({ where: { id: desk.id }, data: { role: 'ADMIN' } })
   const report = await call('admin/cash')
   assert.equal(report.status, 200)
@@ -118,4 +120,33 @@ test('walk-in cashier can only create members and record confirmed cash', { skip
   assert.deepEqual(entries.filter(e => e.operator === desk.id && e.phone !== firstPhone).map(e => e.kind).sort(), ['admission', 'day-pass', 'monthly'])
   assert.equal((await call('admin/cash?date=2026-02-30')).status, 400)
   assert.equal(await db.payment.count({ where: { user: { phone }, status: 'PAID' } }), 2)
+
+  const colleague = await db.user.create({ data: {
+    name: 'Second cashier', role: 'WALK_IN', phone: '9474' + suffix, passwordHash: await hashPassword(password),
+  } })
+  try {
+    const request = { ...coverageRequest, memberId: colleague.id, phone: colleague.phone }
+    const adminCookie = cookie
+    const colleagueLogin = await call('auth/login', { phone: colleague.phone, password })
+    assert.equal(colleagueLogin.status, 200)
+    const options = async () => {
+      cookie = colleagueLogin.headers.get('set-cookie').split(';')[0]
+      const response = await call('payments/options')
+      cookie = adminCookie
+      assert.equal(response.status, 200)
+      return response.json()
+    }
+    assert.equal((await call('admin/staff', request)).status, 200)
+    const free = await options()
+    assert.equal(free.admission.status, 'COMPLIMENTARY')
+    assert.deepEqual(free.plans, [])
+    assert.equal((await call('admin/staff', request)).status, 409)
+    assert.equal((await call('admin/staff', { ...request, coverage: 'regular', previousCoverage: 'complimentary' })).status, 200)
+    assert.equal((await options()).admission.status, 'PAYMENT_REQUIRED')
+    assert.equal(await db.payment.count({ where: { userId: colleague.id } }), 0)
+  } finally {
+    await db.agentJob.deleteMany({ where: { userId: colleague.id } })
+    await db.agentEvent.deleteMany({ where: { subject: colleague.id } })
+    await db.user.delete({ where: { id: colleague.id } })
+  }
 })

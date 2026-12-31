@@ -167,8 +167,10 @@ export async function sendText(manager, payload, key) {
     if (staffWelcome ? member?.user?.role !== 'WALK_IN' : !hasMembership(member?.user)) throw new Blocked('recipient-changed')
     if (job.payload.type === 'group-invite') {
       const paid = await admissionStatus(job.userId, tx)
-      if (job.agent !== 7 || paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId ||
-          !member.expiry || member.expiry <= new Date() || member.phase === 'SUSPICIOUS_REVIEW' ||
+      const active = job.payload.complimentary
+        ? paid.status === 'COMPLIMENTARY' && paid.since.toISOString() === job.payload.complimentary
+        : paid.status === 'APPROVED' && paid.paymentId === job.payload.paymentId && member.expiry > new Date()
+      if (job.agent !== 7 || !active || member.phase === 'SUSPICIOUS_REVIEW' ||
           !await tx.agentEvent.count({ where: { agent: 7, subject: job.userId, action: scope + 'group.opted-in' } }))
         throw new Blocked('membership-changed')
     }

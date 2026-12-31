@@ -35,6 +35,8 @@ export default function PaymentHistory() {
   const reloadHistory = history.reload
   const reloadOptions = options.reload
   const admissionState = options.data?.admission.status
+  const overdue = options.data?.admission?.overdue
+  const free = admissionState === 'COMPLIMENTARY'
   const rates = useFees(admissionState === 'APPROVED')
   const slipUrl = options.data?.admission?.slipUrl
 
@@ -121,11 +123,11 @@ export default function PaymentHistory() {
     <section className="account-content" aria-labelledby="payments-title">
       <h1 id="payments-title">Payments<span>.</span></h1>
       <p className="account-intro">
-        {membership?.expiry ? 'Coverage ends ' + new Date(membership.expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Colombo',dateStyle:'medium'}) + '.'
+        {free ? 'Your staff membership includes admission and monthly coverage.' : membership?.expiry ? 'Coverage ends ' + new Date(membership.expiry).toLocaleDateString('en-GB',{timeZone:'Asia/Colombo',dateStyle:'medium'}) + '.'
           : 'View your payment history and submit a bank transfer receipt for review.'}
       </p>
 
-      {options.data?.admission && !options.error && <AdmissionProgress admission={options.data.admission} />}
+      {!free && !options.data?.admission?.overdue && options.data?.admission && !options.error && <AdmissionProgress admission={options.data.admission} />}
 
       {order && (
         <div className="account-notice" role="status">
@@ -143,14 +145,14 @@ export default function PaymentHistory() {
       <div className="payment-layout">
         <section className="payment-panel" aria-labelledby="make-payment-title">
           <h2 id="make-payment-title">
-            {admissionState === 'APPROVED' 
+            {free ? 'Complimentary membership' : admissionState === 'APPROVED'
               ? 'Renew membership'
               : admissionState === 'AWAITING_VERIFICATION' || admissionState === 'AWAITING_ADMIN'
               ? 'Admission Slip Under Review' 
               : 'Pay Admission Fee'}
           </h2>
 
-          {options.loading ? (
+          {free ? <p>No payment is due.</p> : options.loading ? (
             <p role="status">Loading payment details…</p>
           ) : options.error ? (
             <div>
@@ -200,7 +202,7 @@ export default function PaymentHistory() {
                       <Icon name="check" /> Admission verified
                     </strong>
                     <p style={{ marginTop: '6px', color: '#cbd5e1', fontSize: '13px' }}>
-                      Admission covers your first 30 days from registration. Renew every 30 days after that.
+                      Renew every 30 days after your admission coverage ends.
                     </p>
                   </div>
 
@@ -238,7 +240,7 @@ export default function PaymentHistory() {
               ) : (
                 /* State 3: Payment Required - Initial Admission Flow */
                 <div className="bank-details-wrapper">
-                  <p className="account-notice">Pay within 48 hours. Admission covers your first 30 days from registration. You can renew without paying admission again.</p>
+                  <p className="account-notice">{overdue ? 'Your membership is inactive. Pay anytime to receive 30 days from approval.' : 'Pay within 48 hours. Admission covers your first 30 days from registration. You can renew without paying admission again.'}</p>
 
                   <BankDetails bank={bank} amount="Rs. 2,500" reference={user.name + ' (+' + user.phone + ')'} />
 
@@ -248,7 +250,7 @@ export default function PaymentHistory() {
                       <li>Transfer <strong>Rs. 2,500</strong> using your mobile banking app, online banking, or ATM/CDM cash deposit.</li>
                       <li>Include your <strong>name or phone number</strong> in the remarks/reference.</li>
                       <li>Send your receipt on WhatsApp or upload it below.</li>
-                      <li>Your membership starts on your registration date once our team verifies your slip.</li>
+                      <li>{overdue ? 'Coverage starts when our team approves the payment.' : 'Your membership starts on your registration date once our team verifies your slip.'}</li>
                     </ol>
                   </div>
 

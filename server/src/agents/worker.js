@@ -36,14 +36,14 @@ export async function sweep(agent, now = new Date()) {
         ? { phase: 'PLAN_SELECTED_PENDING_PAYMENT', proofAt: null, selectedAt: { lt: before(7) } }
         : { expiry: { gt: baileys ? before(1) : now, lte: before(-4) } }
   const candidates = await db.agentMembership.findMany({
-    where: { sandbox, ...where },
+    where: { sandbox, complimentarySince: null, ...where },
     select: { userId: true },
   })
   for (const { userId } of candidates)
     await serializable(async (tx) => {
       await guard(tx, agent)
       const p = await tx.agentMembership.findFirst({
-        where: { userId, sandbox, ...where },
+        where: { userId, sandbox, complimentarySince: null, ...where },
       })
       if (!p) return
       if (agent === 2) {

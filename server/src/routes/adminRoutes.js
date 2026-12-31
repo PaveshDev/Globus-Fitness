@@ -1,8 +1,8 @@
-import { memberFilter, hasMembership } from '../services/memberAccess.js'
+import { memberFilter, hasMembership, admissionOverdue } from '../services/memberAccess.js'
 import { eligible } from '../agents/providers/baileysProvider.js'
 import { bank, baileys, cfg } from '../agents/config.js'
 import { connection } from '../agents/providers/baileysConnection.js'
-import { audit, manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
+import { account, enqueue, profile, scope, audit, manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
 import { serializable, admissionStatus } from '../services/admissionService.js'
 import { adminAgents } from '../agents/admin.js'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -120,6 +120,8 @@ async function lookupPhone(req, res, membersOnly) {
     orderBy: { phone: 'asc' }, take: 6,
   })
   if (!membersOnly && local.length === 9 && matches[0]?.role === 'WALK_IN') {
+    const membership = await db.agentMembership.findUnique({ where: account(matches[0].id) })
+    matches[0].coverage = membership?.complimentarySince ? 'complimentary' : matches[0].staffMemberSince ? 'regular' : 'staff'
     matches[0].pendingSetup = !!await db.accountChallenge.count({
       where: { userId: matches[0].id, purpose: { in: ['staff-invite', 'staff-setup'] } },
     })
@@ -137,6 +139,27 @@ router.post('/fees', rateLimit(12, 15 * 60000, req => req.user.id), async (req, 
 })
 router.post('/staff/lookup', searchLimit, (req, res) => lookupPhone(req, res, false))
 
+async function setStaffCoverage(tx, user, complimentary, actor) {
+  const membership = await profile(tx, user.id)
+  if (!!membership.complimentarySince === complimentary) throw httpError(409, 'Membership changed. Look up the number again.')
+  if (membership.proofAt || membership.phase === 'SUSPICIOUS_REVIEW' || await tx.payment.count({
+    where: { userId: user.id, sandbox: env.payhere.sandbox, OR: [
+      { status: 'PENDING' }, { status: 'PAID', planId: 'admission', admissionApproval: null },
+    ] },
+  })) throw httpError(409, 'Resolve the pending payment before changing staff coverage.')
+  const since = complimentary ? new Date() : null
+  await tx.agentMembership.update({
+    where: account(user.id),
+    data: { complimentarySince: since },
+  })
+  await audit(tx, 0, complimentary ? 'staff.complimentary.granted' : 'staff.complimentary.revoked', user.id, actor)
+  if (since && membership.optedAt && !membership.stoppedAt && baileys) {
+    await enqueue(tx, 1, 'send', 'complimentary:' + randomUUID(), user.id, { type: 'complimentary' })
+    if (await tx.agentEvent.count({ where: { agent: 7, subject: user.id, action: scope + 'group.opted-in' } }))
+      await enqueue(tx, 7, 'group', user.id + ':' + since.getTime(), user.id, { complimentary: since.toISOString() })
+  }
+}
+
 router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req, res) => {
   const { phone: input, memberId, name, adminPassword, resend = false } = req.body || {}
   const phone = normalizePhone(input)
@@ -148,8 +171,13 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
   if (!actor || !await verifyPassword(adminPassword, actor.passwordHash))
     throw httpError(403, 'Administrator password is incorrect.')
   if (req.body.enroll !== undefined && typeof req.body.enroll !== 'boolean') throw httpError(400, 'Check the membership option.')
-  const enroll = req.body.enroll === true
-  const enrollOnly = enroll && memberId !== null
+  const { coverage, previousCoverage } = req.body
+  if (coverage !== undefined && !['staff', 'regular', 'complimentary'].includes(coverage))
+    throw httpError(400, 'Choose a valid membership option.')
+  const complimentary = coverage === 'complimentary'
+  const enroll = coverage ? coverage !== 'staff' : req.body.enroll === true
+  const enrollOnly = enroll && memberId !== null && (previousCoverage !== undefined || !coverage)
+  if (resend && coverage) throw httpError(400, 'Resend the invitation separately.')
   if (resend && (!memberId || enroll)) throw httpError(400, 'Select a pending staff account.')
   // No administrator-supplied password can be used to access the new account.
   const initial = randomBytes(32).toString('base64url') + 'Aa1'
@@ -164,15 +192,20 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
     if ((existing?.id ?? null) !== memberId)
       throw httpError(409, 'The registration changed. Look up this number again.')
     if (enrollOnly) {
-      if (existing.role !== 'WALK_IN' || existing.staffMemberSince)
+      const current = await tx.agentMembership.findUnique({ where: account(memberId) })
+      const before = current?.complimentarySince ? 'complimentary' : existing.staffMemberSince ? 'regular' : 'staff'
+      if (existing.role !== 'WALK_IN' || (previousCoverage ?? 'staff') !== before || (coverage ?? 'regular') === before)
         throw httpError(409, 'Choose a staff account without a membership.')
-      const user = await tx.user.update({
+      const user = existing.staffMemberSince ? existing : await tx.user.update({
         where: { id: memberId, phone, role: 'WALK_IN', staffMemberSince: null },
         data: { staffMemberSince: new Date() }, select: userSelect,
       })
-      await registered(tx, user, true, null, true)
-      await audit(tx, 0, 'staff.member.enrolled', user.id, req.user.id)
-      return { user, enrolled: true }
+      if (!existing.staffMemberSince) {
+        await registered(tx, user, true, null, true)
+        await audit(tx, 0, 'staff.member.enrolled', user.id, req.user.id)
+      }
+      if (complimentary || current?.complimentarySince) await setStaffCoverage(tx, user, complimentary, req.user.id)
+      return { user, enrolled: true, complimentary }
     }
     if (resend) {
       const pending = await tx.accountChallenge.findFirst({ where: {
@@ -197,7 +230,8 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
       await tx.session.deleteMany({ where: { userId: user.id } })
       await tx.accountChallenge.deleteMany({ where: { userId: user.id } })
     }
-    if (enroll) await registered(tx, user, true, null, true)
+    if (enroll && !existing) await registered(tx, user, true, null, true)
+    if (complimentary) await setStaffCoverage(tx, user, true, req.user.id)
     await audit(tx, 0, resend ? 'staff.invite.resent' : 'staff.walk-in.assigned', user.id, req.user.id)
     const invite = await tx.accountChallenge.create({ data: {
       id: randomUUID(), userId: user.id, phone, purpose: 'staff-invite',
@@ -268,7 +302,7 @@ router.get('/overview', async (_req, res) => {
   const today = new Date(colomboDate + 'T00:00:00+05:30')
   const [members, active, reviews, passes] = await db.$transaction([
     db.user.count({ where: memberFilter }),
-    db.agentMembership.count({ where: { sandbox, user: memberFilter, start: { lte: new Date() }, expiry: { gt: new Date() } } }),
+    db.agentMembership.count({ where: { sandbox, user: memberFilter, OR: [{ complimentarySince: { not: null } }, { start: { lte: new Date() }, expiry: { gt: new Date() } }] } }),
     db.payment.count({ where: { sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', user: memberFilter } }),
     db.dayPassSale.aggregate({ where: { sandbox, createdAt: { gte: today } }, _count: true, _sum: { amountMinor: true } }),
   ])
@@ -283,6 +317,7 @@ router.get('/members', async (req, res) => {
       where: memberFilter,
       select: {
         ...userSelect,
+        memberships: { where: { sandbox: env.payhere.sandbox }, select: { complimentarySince: true } },
         payments: {
           where: { planId: 'admission', sandbox: env.payhere.sandbox },
           select: { id: true, status: true, billingAddress: true, admissionApproval: { select: { notifiedAt: true } } },
@@ -300,7 +335,9 @@ router.get('/members', async (req, res) => {
   const formattedMembers = members.map((m) => {
     const payment = m.payments?.[0]
     let admissionStatus = 'PAYMENT_REQUIRED'
-    if (payment?.admissionApproval) {
+    if (m.memberships[0]?.complimentarySince) {
+      admissionStatus = 'COMPLIMENTARY'
+    } else if (payment?.admissionApproval) {
       admissionStatus = 'APPROVED'
     } else if (payment?.status === 'PAID') {
       admissionStatus = 'AWAITING_ADMIN'
@@ -315,6 +352,7 @@ router.get('/members', async (req, res) => {
       role: m.role,
       createdAt: m.staffMemberSince ?? m.createdAt,
       admissionStatus,
+      overdue: admissionStatus === 'PAYMENT_REQUIRED' && admissionOverdue(m.staffMemberSince),
       slipUrl: payment?.billingAddress?.startsWith('/api/uploads') ? payment.billingAddress : null,
       admissionPaymentId: payment?.id || null,
     }

@@ -164,6 +164,7 @@ model AgentMembership {
   expiry DateTime?
   proofAt DateTime?
   registeredHere Boolean @default(false)
+  complimentarySince DateTime?
   @@id([userId,sandbox])
   @@index([sandbox,phase,selectedAt])
   @@index([sandbox,expiry])

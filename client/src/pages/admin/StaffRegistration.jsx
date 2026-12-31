@@ -36,18 +36,20 @@ export default function StaffRegistration({ refresh }) {
 
 function StaffForm({ busy, setBusy, refresh, close }) {
   const [creating, setCreating] = useState(true)
-  const [includeMembership, setIncludeMembership] = useState(false)
+  const [choice, setChoice] = useState(null)
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
   const lookup = usePhoneLookup(phone, true)
   const member = lookup.selected
   const resend = !!member?.pendingSetup
-  const enrollOnly = !resend && member?.role === 'WALK_IN' && !member.staffMemberSince
-  const allowed = lookup.complete && (creating ? !member : member?.role === 'MEMBER' || enrollOnly || resend)
+  const managing = member?.role === 'WALK_IN' && !resend
+  const previous = managing ? member.coverage : undefined
+  const coverage = choice ?? previous ?? (creating ? 'staff' : 'regular')
+  const allowed = lookup.complete && (creating ? !member : member?.role === 'MEMBER' || (managing && coverage !== previous) || resend)
 
   function changeMode(next) {
-    if (next !== creating) setIncludeMembership(false)
+    if (next !== creating) setChoice(null)
     setCreating(next)
     setError('')
   }
@@ -60,7 +62,7 @@ function StaffForm({ busy, setBusy, refresh, close }) {
     setError('')
     try {
       const data = await api('/admin/staff', { method: 'POST', body: {
-        enroll: enrollOnly || fields.has('enroll'), memberId: member?.id ?? null, phone, name: fields.get('name'), resend,
+        ...(!resend && { coverage, previousCoverage: previous }), memberId: member?.id ?? null, phone, name: fields.get('name'), resend,
         adminPassword: fields.get('adminPassword'),
       } })
       setResult(data)
@@ -73,13 +75,13 @@ function StaffForm({ busy, setBusy, refresh, close }) {
   }
 
   if (result?.enrolled) return <div className="walkin-modal-form">
-    <p role="status">{result.user.name} can now open My membership with the same staff login. Refresh the staff dashboard to see the switch. Admission is unpaid.</p>
+    <p role="status">{result.user.name} can now open My membership with the same staff login. {result.complimentary ? 'Complimentary coverage is active.' : 'Regular fees apply. Check My membership for current payment status.'}</p>
     <button type="button" className="button button-primary" onClick={close}>Done</button>
   </div>
   if (result) return <div className="walkin-modal-form">
     <p role="status">{result.user.name} now has walk-in staff access. {result.queued
       ? 'The WhatsApp welcome is queued.' : 'WhatsApp is unavailable. The welcome was not queued.'}</p>
-    {result.user.staffMemberSince && <p>Use My membership to manage personal payments with the same login.</p>}
+    {result.user.staffMemberSince && <p>Open My membership with the same login to check personal gym coverage.</p>}
     <p>After signing in with the WhatsApp code, staff set their own password. To resend, look up the number under Existing account.</p>
     <button type="button" className="button button-primary" onClick={close}>Done</button>
   </div>
@@ -93,30 +95,38 @@ function StaffForm({ busy, setBusy, refresh, close }) {
         {next ? 'New staff' : 'Existing account'}
       </button>)}
     </div>
-    {!creating && <p className="modal-description">Find a member to add staff access, or find a staff account to add gym membership.</p>}
-    <PhoneLookup staff creating={creating} lookup={lookup} value={phone} disabled={busy} onChange={value => { setPhone(value); setIncludeMembership(false); setError('') }} />
-    {creating && (member?.role === 'MEMBER' || enrollOnly || resend) && <button type="button" className="button button-outline" onClick={() => changeMode(false)}>
-      {resend ? 'Manage pending invitation' : enrollOnly ? 'Add gym membership' : 'Use this existing member'}
+    {!creating && <p className="modal-description">Search by phone to assign staff access or change a staff member’s gym coverage.</p>}
+    <PhoneLookup staff creating={creating} lookup={lookup} value={phone} disabled={busy} onChange={value => { setPhone(value); setChoice(null); setError('') }} />
+    {creating && (member?.role === 'MEMBER' || managing || resend) && <button type="button" className="button button-outline" onClick={() => changeMode(false)}>
+      {resend ? 'Manage pending invitation' : managing ? 'Manage gym membership' : 'Use this existing member'}
     </button>}
     {!creating && lookup.complete && !member && <button type="button" className="button button-outline" onClick={() => changeMode(true)}>
       Register as new staff
     </button>}
-    {(creating ? !member : allowed) && <div className="walkin-modal-form" key={member?.id ?? 'new'}>
+    {(creating ? !member : allowed || managing) && <div className="walkin-modal-form" key={member?.id ?? 'new'}>
       {creating ? <label className="field-group">Full name
           <input name="name" required minLength={2} maxLength={120} disabled={busy} autoComplete="off" />
-        </label> : !resend && !enrollOnly && <p className="modal-description">Membership and payment history stay intact. All devices will sign out. The new password opens both areas.</p>}
-      {creating && <label className="walkin-option"><input type="checkbox" name="enroll" checked={includeMembership} onChange={e => setIncludeMembership(e.target.checked)} disabled={busy} />
-        Also register as a gym member. The first 30 days start today. Rs. 2,500 admission is payable separately.</label>}
-      {enrollOnly && <p className="modal-description">Keep the same login. The first 30 days start today. Rs. 2,500 admission is payable separately.</p>}
-
+        </label> : !resend && !managing && <p className="modal-description">Membership and payment history stay intact. All devices will sign out. The new password opens both areas.</p>}
+      {!resend && <label className="field-group">Gym membership
+        <select value={coverage} disabled={busy} onChange={e => setChoice(e.target.value)}>
+          {(creating || previous === 'staff') && <option value="staff">Staff only</option>}
+          <option value="regular">Regular membership</option>
+          <option value="complimentary">Complimentary membership</option>
+        </select>
+        <small>{coverage === 'staff' ? 'Front desk access only. No gym fees or reminders.'
+          : coverage === 'complimentary' ? 'No admission or monthly fees until the main admin revokes this benefit.'
+          : previous === 'complimentary' ? 'This revokes complimentary access. Existing payments and coverage dates stay unchanged.'
+          : creating || previous === 'staff' ? 'Rs. 2,500 admission is payable separately. After 48 hours, coverage starts on approval.'
+          : 'Keep existing payments and membership dates.'}</small>
+      </label>}
       <label className="field-group">Your administrator password
         <input name="adminPassword" type="password" autoComplete="current-password" maxLength={128} required disabled={busy} />
       </label>
-      {!enrollOnly && <p className="modal-description">Check the WhatsApp number before sending. The one-time code expires in 15 minutes. Staff choose their own password.</p>}
+      {!managing && <p className="modal-description">Check the WhatsApp number before sending. The one-time code expires in 15 minutes. Staff choose their own password.</p>}
     </div>}
     {error && <p role="alert" className="form-status error">{error}</p>}
     <button type="submit" className="button button-primary" disabled={!allowed || busy}>
-      {busy ? 'Saving…' : resend ? 'Resend one-time code' : enrollOnly ? 'Add gym membership' : creating ? 'Register and assign staff' : 'Assign walk-in role'}
+      {busy ? 'Saving…' : resend ? 'Resend one-time code' : managing ? previous === 'complimentary' && coverage === 'regular' ? 'Revoke complimentary access' : 'Update membership' : creating ? 'Register and assign staff' : 'Assign walk-in role'}
     </button>
   </form>
 }

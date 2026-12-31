@@ -1,3 +1,4 @@
+import { admissionOverdue } from '../services/memberAccess.js'
 import { randomUUID } from 'node:crypto'
 import { cfg, sandbox, channel, dialog, baileys } from './config.js'
 import { admissionStatus, enforceAdmission } from '../services/admissionService.js'
@@ -143,6 +144,7 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   )
     throw httpError(409, 'Payment already reviewed or unpaid.')
   const p = await profile(tx, userId)
+  if (approve && p.complimentarySince) throw httpError(409, 'Complimentary membership is active.')
   const where = account(userId)
   const now = new Date()
   if (
@@ -187,7 +189,8 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   const approval = initial
     ? await tx.admissionApproval.create({ data: { paymentId: id, notifiedById: adminId } })
     : { paymentId: id }
-  const anchor = initial ? (pay.user.staffMemberSince ?? pay.user.createdAt) : now
+  const anchor = initial && !admissionOverdue(pay.user.staffMemberSince, now)
+    ? (pay.user.staffMemberSince ?? pay.user.createdAt) : now
   if (!initial && plan.months > 1 && process.env.NODE_ENV === 'production' && !cfg.BILLING_CONFIRMED)
     throw httpError(409, 'Confirm the duration policy first.')
   const { start, expiry } = period(anchor, initial ? null : p.expiry, initial ? 1 : plan.months)
@@ -221,6 +224,7 @@ export const dateText = (d) => d.toLocaleDateString('en-GB', { timeZone: 'Asia/C
 export const normalizeRef = (v) =>
   typeof v === 'string' && /^[a-z0-9 /._-]{3,100}$/i.test(v) ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''
 export async function manualAdmission(tx, user, adminId, transferRef = null, method = 'cash') {
+  if ((await admissionStatus(user.id, tx)).status === 'COMPLIMENTARY') throw httpError(409, 'Complimentary membership is active.')
   const pending = await tx.payment.findFirst({
     where: { userId: user.id, sandbox, planId: 'admission', status: { in: ['PENDING', 'PAID'] } },
     orderBy: { createdAt: 'desc' },
