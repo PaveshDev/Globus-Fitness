@@ -1,3 +1,4 @@
+import { hasMembership } from '../services/memberAccess.js'
 import { bank } from '../agents/config.js'
 import { selectPlan, account, normalizeRef } from '../agents/supervisor.js'
 import { httpError } from '../utils/index.js'
@@ -20,7 +21,7 @@ router.get('/fees', async (_req, res) => {
 })
 
 function memberOnly(req, res, next) {
-  if (req.user.role !== 'MEMBER') return res.status(403).json({ message: 'Only members can make membership payments.' })
+  if (!hasMembership(req.user)) return res.status(403).json({ message: 'Only members can make membership payments.' })
   next()
 }
 

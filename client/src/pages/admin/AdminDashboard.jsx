@@ -149,7 +149,7 @@ function FullDashboard() {
                 <tbody>
                   {result.data.members.map((member) => (
                     <tr key={member.id}>
-                      <td data-label="Name"><strong>{member.name}</strong></td>
+                      <td data-label="Name"><strong>{member.name}</strong>{member.role === 'WALK_IN' && <small> &middot; Walk-in staff</small>}</td>
                       <td data-label="Phone">+{member.phone}</td>
 
                       <td data-label="Admission">

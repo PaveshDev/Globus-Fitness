@@ -15,7 +15,7 @@ const invalidGrant = () => httpError(400, 'Reset access has expired. Request a n
 
 async function currentMember(tx, req) {
   const user = await tx.user.findFirst({
-    where: { id: req.user.id, role: 'MEMBER', sessions: { some: { id: req.sessionId, expiresAt: { gt: new Date() } } } },
+    where: { id: req.user.id, role: req.user.role, sessions: { some: { id: req.sessionId, expiresAt: { gt: new Date() } } } },
     select: { id: true, phone: true, passwordHash: true, role: true },
   })
   if (!user) throw httpError(403, 'Please sign in as a member.')
@@ -144,7 +144,7 @@ export async function changePassword(req, recovery) {
       }
     }
     const passwordHash = await hashPassword(password)
-    await tx.user.update({ where: { id: user.id, role: 'MEMBER' }, data: { passwordHash } })
+    await tx.user.update({ where: { id: user.id, role: user.role }, data: { passwordHash } })
     await invalidate(tx, user.id, recovery ? null : req.sessionId)
     await queueSecurityMessage(tx, user.id, 'password-changed')
   })

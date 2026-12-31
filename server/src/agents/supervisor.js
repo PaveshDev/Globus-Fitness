@@ -131,7 +131,7 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   await guard(tx, 3, 4)
   const pay = await tx.payment.findUnique({
     where: { id },
-    include: { receipt: true, plan: true, user: { select: { createdAt: true } }, admissionApproval: true },
+    include: { receipt: true, plan: true, user: { select: { createdAt: true, staffMemberSince: true } }, admissionApproval: true },
   })
   if (!pay || pay.sandbox !== sandbox || pay.userId === adminId) throw httpError(409, 'Payment unavailable.')
   const { userId, planId, receipt, plan } = pay
@@ -187,7 +187,7 @@ export async function review(tx, id, adminId, approve, verifiedRef) {
   const approval = initial
     ? await tx.admissionApproval.create({ data: { paymentId: id, notifiedById: adminId } })
     : { paymentId: id }
-  const anchor = initial ? pay.user.createdAt : now
+  const anchor = initial ? (pay.user.staffMemberSince ?? pay.user.createdAt) : now
   if (!initial && plan.months > 1 && process.env.NODE_ENV === 'production' && !cfg.BILLING_CONFIRMED)
     throw httpError(409, 'Confirm the duration policy first.')
   const { start, expiry } = period(anchor, initial ? null : p.expiry, initial ? 1 : plan.months)

@@ -39,6 +39,7 @@ model User {
   challenges   AccountChallenge[]
   passwordHash String
   role         Role      @default(MEMBER)
+  staffMemberSince DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   memberships AgentMembership[]

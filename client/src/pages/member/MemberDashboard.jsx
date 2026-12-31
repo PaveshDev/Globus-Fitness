@@ -31,7 +31,7 @@ function MembershipSummary() {
       <div className="admission-start">
         <div>
           <h1 id="profile-title">Admission due<span>.</span></h1>
-          <p className="account-intro">Hi {user.name.split(' ')[0]}, your first 30 days start on your registration date. Pay the one-time Rs. 2,500 admission fee and send your receipt within 48 hours to keep your account.</p>
+          <p className="account-intro">Hi {user.name.split(' ')[0]}, your first 30 days start on your registration date. Pay the one-time Rs. 2,500 admission fee and send your receipt within 48 hours to confirm your membership.</p>
           <BankDetails bank={data.bank} amount="Rs. 2,500" reference={user.phone} />
         </div>
         <div className="admission-next">
@@ -101,7 +101,7 @@ export default function MemberDashboard() {
           <div>
             <dt>Registered on</dt>
             <dd>
-              {new Date(user.createdAt).toLocaleDateString('en-LK', {
+              {new Date(user.staffMemberSince ?? user.createdAt).toLocaleDateString('en-LK', {
                 timeZone: 'Asia/Colombo',
                 dateStyle: 'medium',
               })}

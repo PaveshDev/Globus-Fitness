@@ -16,7 +16,8 @@ export default function MemberLayout({ admin = false }) {
   if (error) return null
   if (!user) return <Navigate to="/login" state={{ expired, requiresLogin: true }} replace />
   const staff = ['ADMIN', 'WALK_IN'].includes(user.role)
-  if (!admin && staff) return <Navigate to="/admin" replace />
+  const dual = user.role === 'WALK_IN' && !!user.staffMemberSince
+  if (!admin && staff && !dual) return <Navigate to="/admin" replace />
   if (admin && !staff) return <Navigate to="/member" replace />
   async function signOut() {
     setBusy(true)
@@ -38,7 +39,7 @@ export default function MemberLayout({ admin = false }) {
               {user.name.trim().slice(0, 1)}
             </span>
             <div>
-              <p className="eyebrow">{user.role === 'WALK_IN' ? 'Front desk' : admin ? 'Club administrator' : 'Member area'}</p>
+              <p className="eyebrow">{admin && user.role === 'WALK_IN' ? 'Front desk' : admin ? 'Club administrator' : 'Member area'}</p>
               <p className="account-name">{user.name}</p>
             </div>
           </div>
@@ -46,6 +47,10 @@ export default function MemberLayout({ admin = false }) {
             {busy ? 'Signing out…' : 'Log out'}
           </button>
         </div>
+        {dual && <nav className="staff-mode account-switch" aria-label="Switch workspace">
+          <NavLink className={'button button-small ' + (admin ? 'button-primary' : 'button-outline')} to="/admin">Front desk</NavLink>
+          <NavLink className={'button button-small ' + (!admin ? 'button-primary' : 'button-outline')} to="/member">My membership</NavLink>
+        </nav>}
         {!admin && <nav className="account-nav" aria-label="Account navigation">
           <NavLink to="/member" end>
             My profile

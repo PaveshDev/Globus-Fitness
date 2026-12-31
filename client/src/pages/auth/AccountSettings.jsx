@@ -172,10 +172,12 @@ export function ForgotPassword() {
 
 export function EditProfile() {
   const { user } = useAuth()
-  const [mode, setMode] = useState(user.firstLogin ? 'password' : 'name')
+  const staff = user.role === 'WALK_IN'
+  const [mode, setMode] = useState(staff || user.firstLogin ? 'password' : 'name')
   return <section className="profile-panel profile-editor">
     <h2>{user.firstLogin ? 'Set your password' : 'Edit profile'}</h2>
-    {!user.firstLogin && <div className="profile-options" role="group" aria-label="Choose what to edit">
+    {staff && <p>This password is shared by your front desk and membership. Staff names and phone numbers are locked.</p>}
+    {!staff && !user.firstLogin && <div className="profile-options" role="group" aria-label="Choose what to edit">
       {Object.entries({ name: 'Full name', phone: 'Phone number', password: 'Password' }).map(([key, title]) =>
         <button key={key} type="button" aria-pressed={mode === key} onClick={() => setMode(key)}>{title}</button>)}
     </div>}

@@ -1,3 +1,4 @@
+import { hasMembership } from '../../services/memberAccess.js'
 import { downloadContentFromMessage, jidDecode, WAMessageStatus } from 'baileys'
 import { timingSafeEqual } from 'node:crypto'
 import { baileys, cfg, recipients, channel } from '../config.js'
@@ -140,8 +141,8 @@ export async function receipts(sock, events) {
     if (!eligible(phone)) continue
     const remote = remoteId(phone, key.id)
     await serializable(async tx => {
-      const user = await tx.user.findUnique({ where: { phone }, select: { role: true } })
-      if (user?.role === 'MEMBER')
+      const user = await tx.user.findUnique({ where: { phone }, select: { role: true, staffMemberSince: true } })
+      if (hasMembership(user))
         await enqueue(tx, 1, 'status', hash(remote + status), null, { remote, status })
     })
   }
@@ -156,14 +157,14 @@ export async function sendText(manager, payload, key) {
     const security = job.agent === recoveryAgent
     let member = await tx.agentMembership.findUnique({
       where: account(job.userId),
-      include: { user: { select: { phone: true, role: true } } },
+      include: { user: { select: { phone: true, role: true, staffMemberSince: true } } },
     })
     // Legacy accounts can request verification even without a messaging profile.
     if (!member && security) member = {
-      user: await tx.user.findUnique({ where: { id: job.userId }, select: { phone: true, role: true } }),
+      user: await tx.user.findUnique({ where: { id: job.userId }, select: { phone: true, role: true, staffMemberSince: true } }),
     }
     const staffWelcome = security && job.payload.type === 'staff-welcome'
-    if (member?.user?.role !== (staffWelcome ? 'WALK_IN' : 'MEMBER')) throw new Blocked('recipient-changed')
+    if (staffWelcome ? member?.user?.role !== 'WALK_IN' : !hasMembership(member?.user)) throw new Blocked('recipient-changed')
     if (job.payload.type === 'group-invite') {
       const paid = await admissionStatus(job.userId, tx)
       if (job.agent !== 7 || paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId ||

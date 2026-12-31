@@ -1,3 +1,4 @@
+import { memberFilter, hasMembership } from '../services/memberAccess.js'
 import { bank, baileys } from '../agents/config.js'
 import { connection } from '../agents/providers/baileysConnection.js'
 import { audit, manualAdmission, normalizeRef, registered, review } from '../agents/supervisor.js'
@@ -79,7 +80,8 @@ router.post('/members/cash', requireDesk, async (req, res) => {
       return
     }
     const user = await tx.user.findUnique({ where: { phone }, select: userSelect })
-    if (user?.role !== 'MEMBER') throw httpError(404, 'No member found. Check the number or select First admission for a new member.')
+    if (user?.id === req.user.id) throw httpError(403, 'Another cashier must record your payment.')
+    if (!hasMembership(user)) throw httpError(404, 'No member found. Check the number or select First admission for a new member.')
     if (user.id !== req.body.memberId) throw httpError(409, 'The member number changed. Select the member again.')
     const where = { userId: user.id, sandbox }
     if (await tx.payment.count({ where: { ...where, status: 'PENDING' } }))
@@ -112,8 +114,8 @@ async function lookupPhone(req, res, membersOnly) {
     throw httpError(400, 'Check the phone number.')
   const phone = '94' + local
   const matches = await db.user.findMany({
-    where: { phone: { startsWith: phone }, ...(membersOnly && { role: 'MEMBER' }) },
-    select: { id: true, phone: true, name: true, role: !membersOnly },
+    where: { phone: { startsWith: phone }, ...(membersOnly && memberFilter) },
+    select: { id: true, phone: true, name: true, role: !membersOnly, staffMemberSince: !membersOnly },
     orderBy: { phone: 'asc' }, take: 6,
   })
   res.json({ matches, complete: local.length === 9, phone })
@@ -139,22 +141,36 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
   const actor = await db.user.findUnique({ where: { id: req.user.id }, select: { passwordHash: true } })
   if (!actor || !await verifyPassword(adminPassword, actor.passwordHash))
     throw httpError(403, 'Administrator password is incorrect.')
+  if (req.body.enroll !== undefined && typeof req.body.enroll !== 'boolean') throw httpError(400, 'Check the membership option.')
+  const enroll = req.body.enroll === true
+  const enrollOnly = enroll && memberId !== null
   if (password === adminPassword) throw httpError(400, 'Choose a separate staff password.')
-  const valid = registration({ name: memberId ? 'Existing member' : name, phone, password })
-  const passwordHash = await hashPassword(valid.password)
+  const valid = !enrollOnly && registration({ name: memberId ? 'Existing member' : name, phone, password })
+  const passwordHash = !enrollOnly && await hashPassword(valid.password)
   const result = await serializable(async tx => {
     if (!await tx.user.count({ where: {
       id: req.user.id, role: 'ADMIN', passwordHash: actor.passwordHash,
       sessions: { some: { id: req.sessionId, expiresAt: { gt: new Date() } } },
     } })) throw httpError(403, 'Sign in again to assign staff.')
-    const existing = await tx.user.findUnique({ where: { phone }, select: { id: true, role: true, passwordHash: true } })
+    const existing = await tx.user.findUnique({ where: { phone }, select: { ...userSelect, passwordHash: true } })
     if ((existing?.id ?? null) !== memberId)
       throw httpError(409, 'The registration changed. Look up this number again.')
+    if (enrollOnly) {
+      if (existing.role !== 'WALK_IN' || existing.staffMemberSince)
+        throw httpError(409, 'Choose a staff account without a membership.')
+      const user = await tx.user.update({
+        where: { id: memberId, phone, role: 'WALK_IN', staffMemberSince: null },
+        data: { staffMemberSince: new Date() }, select: userSelect,
+      })
+      await registered(tx, user, true, null, true)
+      await audit(tx, 0, 'staff.member.enrolled', user.id, req.user.id)
+      return { user, enrolled: true }
+    }
     if (existing && existing.role !== 'MEMBER')
       throw httpError(409, 'This number already has staff access.')
     if (existing && await verifyPassword(password, existing.passwordHash))
       throw httpError(400, 'Choose a new password for the staff account.')
-    const data = { role: 'WALK_IN', passwordHash }
+    const data = { role: 'WALK_IN', passwordHash, staffMemberSince: existing?.createdAt ?? (enroll ? new Date() : null) }
     const user = existing
       ? await tx.user.update({ where: { id: memberId, role: 'MEMBER', phone }, data, select: userSelect })
       : await tx.user.create({ data: { ...data, name: valid.name, phone }, select: userSelect })
@@ -162,6 +178,7 @@ router.post('/staff', rateLimit(10, 15 * 60000, req => req.user.id), async (req,
       await tx.session.deleteMany({ where: { userId: user.id } })
       await tx.accountChallenge.deleteMany({ where: { userId: user.id } })
     }
+    if (enroll) await registered(tx, user, true, null, true)
     await audit(tx, 0, 'staff.walk-in.assigned', user.id, req.user.id)
     const job = baileys && await queueSecurityMessage(tx, user.id, 'staff-welcome')
     return { user, queued: job && job.state === 'pending' }
@@ -189,7 +206,7 @@ router.post('/members/:userId/admit', async (req, res) => {
   if (!user) throw httpError(404, 'Member not found.')
 
   const { method, confirmed, reference } = req.body || {}
-  if (confirmed !== true || !['cash','transfer','gateway'].includes(method) || user.role !== 'MEMBER')
+  if (confirmed !== true || !['cash','transfer','gateway'].includes(method) || !hasMembership(user))
     throw httpError(400, 'Verify the member and receipt of funds first.')
   const ref = method === 'transfer' ? normalizeRef(reference) : null
   if (method === 'transfer' && ref.length < 3) throw httpError(400, 'Enter the verified bank reference.')
@@ -226,9 +243,9 @@ router.get('/overview', async (_req, res) => {
   const colomboDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Colombo' })
   const today = new Date(colomboDate + 'T00:00:00+05:30')
   const [members, active, reviews, passes] = await db.$transaction([
-    db.user.count({ where: { role: 'MEMBER' } }),
-    db.agentMembership.count({ where: { sandbox, user: { role: 'MEMBER' }, start: { lte: new Date() }, expiry: { gt: new Date() } } }),
-    db.payment.count({ where: { sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', user: { role: 'MEMBER' } } }),
+    db.user.count({ where: memberFilter }),
+    db.agentMembership.count({ where: { sandbox, user: memberFilter, start: { lte: new Date() }, expiry: { gt: new Date() } } }),
+    db.payment.count({ where: { sandbox, provider: 'BANK_TRANSFER', status: 'PENDING', user: memberFilter } }),
     db.dayPassSale.aggregate({ where: { sandbox, createdAt: { gte: today } }, _count: true, _sum: { amountMinor: true } }),
   ])
   const dayPasses = { count: passes._count, amountMinor: passes._sum.amountMinor || 0 }
@@ -239,7 +256,7 @@ router.get('/members', async (req, res) => {
   const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1))
   const [members, total] = await db.$transaction([
     db.user.findMany({
-      where: { role: 'MEMBER' },
+      where: memberFilter,
       select: {
         ...userSelect,
         payments: {
@@ -253,7 +270,7 @@ router.get('/members', async (req, res) => {
       skip: (page - 1) * 20,
       take: 20,
     }),
-    db.user.count({ where: { role: 'MEMBER' } }),
+    db.user.count({ where: memberFilter }),
   ])
 
   const formattedMembers = members.map((m) => {
@@ -272,7 +289,7 @@ router.get('/members', async (req, res) => {
       name: m.name,
       phone: m.phone,
       role: m.role,
-      createdAt: m.createdAt,
+      createdAt: m.staffMemberSince ?? m.createdAt,
       admissionStatus,
       slipUrl: payment?.billingAddress?.startsWith('/api/uploads') ? payment.billingAddress : null,
       admissionPaymentId: payment?.id || null,

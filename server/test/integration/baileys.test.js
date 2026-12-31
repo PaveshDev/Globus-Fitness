@@ -541,6 +541,9 @@ test(
       assert.match(chosen, /கணக்கு எண்/)
       assert.doesNotMatch(chosen, /Account number|Monthly membership/)
       const candidate = await register(promote, false)
+      assert.equal((await post('/admin/members/' + candidate.id + '/admit', {
+        method: 'cash', confirmed: true,
+      }, admin.cookie)).status, 200)
       const lookup = '/admin/staff/lookup'
       const assign = '/admin/staff'
       const password = randomUUID() + 'Aa1'
@@ -563,6 +566,18 @@ test(
       const staffCookie = staffLogin.headers.get('set-cookie').split(';')[0]
       assert.equal((await post(lookup, { phone: promote }, staffCookie)).status, 403)
       assert.equal((await post(assign, fields, staffCookie)).status, 403)
+      const retained = await (await get('/payments/options', staffCookie)).json()
+      assert.equal(retained.admission.status, 'APPROVED')
+      assert.equal(retained.membership.start, candidate.createdAt)
+      const roster = await (await get('/admin/members', admin.cookie)).json()
+      assert.ok(roster.members.some(m => m.id === candidate.id && m.role === 'WALK_IN'))
+      const match = await (await post('/admin/members/lookup', { phone: promote }, staffCookie)).json()
+      assert.equal(match.matches[0].id, candidate.id)
+      assert.equal((await get('/admin/overview', staffCookie)).status, 403)
+      const ownCash = { planId: 'admission', confirmed: true, memberId: candidate.id,
+        phone: promote, amountMinor: 250000, idempotencyKey: randomUUID() }
+      assert.equal((await post('/admin/members/cash', ownCash, staffCookie)).status, 403)
+      assert.equal((await post('/auth/profile/name', { name: 'Rename' }, staffCookie)).status, 403)
       const createdStaff = await post(assign, { ...fields, name: 'New staff', memberId: null, phone: newStaff }, admin.cookie)
       assert.equal(createdStaff.status, 201)
       const account = await createdStaff.json()
@@ -574,6 +589,25 @@ test(
         assert.equal(greetings.length, 1)
         assert.ok(!greetings[0].content.text.includes(password))
       }
+      const enrollment = { confirmed: true, enroll: true, phone: newStaff, memberId: account.user.id, adminPassword }
+      const login = await post('/auth/login', { phone: newStaff, password })
+      const desk = login.headers.get('set-cookie').split(';')[0]
+      assert.equal((await get('/payments/options', desk)).status, 403)
+      assert.equal((await post(assign, enrollment, desk)).status, 403)
+      assert.equal((await post(assign, enrollment, admin.cookie)).status, 200)
+      assert.equal((await post(assign, enrollment, admin.cookie)).status, 409)
+      const options = await (await get('/payments/options', desk)).json()
+      assert.equal(options.admission.status, 'PAYMENT_REQUIRED')
+      const forStaff = { ...ownCash, phone: newStaff, memberId: account.user.id }
+      assert.equal((await post('/admin/members/cash', forStaff, staffCookie)).status, 201)
+      assert.equal((await (await get('/payments/options', desk)).json()).admission.status, 'APPROVED')
+      assert.equal((await post('/admin/members/cash', { ...forStaff, planId: 'monthly', amountMinor: oldFees.monthly * 100, idempotencyKey: randomUUID() }, desk)).status, 403)
+      const both = await post(assign, { ...fields, name: 'Both', memberId: null, phone: '9475' + phone.slice(4), enroll: true }, admin.cookie)
+      assert.equal(both.status, 201)
+      const dual = (await both.json()).user
+      assert.ok(dual.staffMemberSince)
+      assert.equal(await db.payment.count({ where: { userId: dual.id } }), 0)
+      await drain()
       let attempts = 0
       sock.sendMessage = async () => {
         attempts++

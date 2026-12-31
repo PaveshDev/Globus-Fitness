@@ -28,6 +28,7 @@ router.post('/recovery/reset', rateLimit(10), async (req, res) => {
   res.sendStatus(204)
 })
 router.use('/profile', requireAuth, (req, res, next) => {
+  if (req.user.role === 'WALK_IN' && req.user.staffMemberSince && req.path === '/password') return next()
   if (req.user.role !== 'MEMBER') return res.status(403).json({ message: 'Members only.' })
   next()
 })

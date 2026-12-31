@@ -34,11 +34,12 @@ export async function securityMessage(tx, job, member) {
       phone: member.user.phone,
       body: '*Welcome to the Globus Fitness team!* 🎉\n\nCongratulations! You now have walk-in staff access.\n\n' +
         'You can register walk-in members and record cash payments for admissions, monthly renewals and day passes.\n\n' +
+        (member.user.staffMemberSince ? 'Use My membership at the front desk to access your personal gym account.\n\n' : '') +
         'Sign in with your phone number and the new staff password set with your administrator.\n' +
         env.clientOrigin.replace(/\/$/, '') + '/login\n\nKeep your password private.',
     }
   }
-  if (member.user.role !== 'MEMBER') return null
+  if (member.user.role !== 'MEMBER' && !(member.user.role === 'WALK_IN' && member.user.staffMemberSince && job.payload.type === 'password-changed')) return null
   const { type, challengeId } = job.payload
   const phone = member.user.phone
   if (type === 'verification') {

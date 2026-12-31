@@ -1,3 +1,4 @@
+import { hasMembership } from '../services/memberAccess.js'
 import { env } from '../config/env.js'
 import { deskPassword } from './accountRecovery.js'
 import { reminderTypes, reminderWindow, eligibleAdmission, incomingPending } from './admissionReminders.js'
@@ -128,10 +129,10 @@ export async function incoming(job) {
   const { userId, key, payload } = job
   const p = await db.agentMembership.findUnique({
     where: account(userId),
-    include: { user: { select: { id: true, name: true, phone: true, role: true } } },
+    include: { user: { select: { id: true, name: true, phone: true, role: true, staffMemberSince: true } } },
   })
   if (
-    !p || p.user.role !== 'MEMBER' ||
+    !p || !hasMembership(p.user) ||
     p.stoppedAt ||
     (baileys && p.optedAt && p.optedAt > job.created && !/^start$/i.test(payload.text || ''))
   )
@@ -276,9 +277,10 @@ export async function dispatch(job, client = db) {
   const member = job.userId
     ? await client.agentMembership.findUnique({
         where: account(job.userId),
-        include: { user: { select: { phone: true, name: true, createdAt: true } } },
+        include: { user: { select: { phone: true, name: true, createdAt: true, staffMemberSince: true } } },
       })
     : job.payload
+  if (member?.user?.staffMemberSince) member.user.createdAt = member.user.staffMemberSince
   if (!member || (member.optedAt && new Date(member.optedAt) > job.created && type !== 'expiry')) return null
   if (intent === 'fitness' && !await coachingAllowed(client, member)) return null
   if (type === 'test' && (cfg.WHATSAPP_MODE === 'live' || !recipients.includes(member.user?.phone)))

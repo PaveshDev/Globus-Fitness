@@ -1,3 +1,4 @@
+import { memberFilter } from '../services/memberAccess.js'
 import { downloadContentFromMessage } from 'baileys'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { serializable } from '../services/admissionService.js'
@@ -79,7 +80,7 @@ export async function voiceCurrent(tx, job, phone) {
       await tx.agentControl.count({ where: { paused: true, agent: { in: [0, 1, voiceAgent] } } })) return false
   return tx.agentMembership.count({ where: {
     userId: job.userId, sandbox, stoppedAt: null, optedAt: { lte: job.created },
-    user: { phone, role: 'MEMBER' },
+    user: { phone, ...memberFilter },
   } })
 }
 

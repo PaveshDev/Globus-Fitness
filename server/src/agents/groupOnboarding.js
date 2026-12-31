@@ -1,3 +1,4 @@
+import { hasMembership } from '../services/memberAccess.js'
 import { db } from '../config/database.js'
 import { admissionStatus } from '../services/admissionService.js'
 import { baileys } from './config.js'
@@ -75,11 +76,11 @@ async function recipient(job) {
   if (!baileys || !job.userId || job.agent !== 7 || !job.key.startsWith(scope)) return
   await guard(db, 7)
   const member = await db.agentMembership.findUnique({
-    where: account(job.userId), include: { user: { select: { phone: true, role: true } } },
+    where: account(job.userId), include: { user: { select: { phone: true, role: true, staffMemberSince: true } } },
   })
   if (!member?.optedAt || member.stoppedAt || member.optedAt > job.created ||
       !member.expiry || member.expiry <= new Date() || member.phase === 'SUSPICIOUS_REVIEW' ||
-      member.user.role !== 'MEMBER' ||
+      !hasMembership(member.user) ||
       !eligible(member.user.phone)) return
   const paid = await admissionStatus(job.userId)
   if (paid.status !== 'APPROVED' || paid.paymentId !== job.payload.paymentId) return

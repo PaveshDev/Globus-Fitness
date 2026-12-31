@@ -19,5 +19,5 @@ export async function verifyPassword(password, stored) {
   return timingSafeEqual(actual, Buffer.from(hash, 'hex'))
 }
 
-export const userSelect = { id: true, name: true, phone: true, role: true, createdAt: true }
+export const userSelect = { id: true, name: true, phone: true, role: true, staffMemberSince: true, createdAt: true }
 

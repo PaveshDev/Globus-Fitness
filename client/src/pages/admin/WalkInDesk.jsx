@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useAuth } from '../../context/AuthContext.js'
 import PhoneLookup from './PhoneLookup.jsx'
 import usePhoneLookup from '../../hooks/usePhoneLookup.js'
 import Icon from '../../components/common/Icon.jsx'
@@ -182,6 +183,7 @@ export function RegisterWalkIn({ refresh }) {
 const titles = { admission: 'First admission', monthly: 'Monthly renewal', 'day-pass': 'Day pass' }
 
 export default function WalkInDesk() {
+  const { user } = useAuth()
   const [plan, setPlan] = useState('day-pass')
   const [phone, setPhone] = useState('')
   const rates = useFees()
@@ -195,7 +197,8 @@ export default function WalkInDesk() {
   const newMember = plan === 'admission' && !existing
   const needsMember = plan !== 'day-pass' && !newMember
   const lookup = usePhoneLookup(needsMember ? phone : '')
-  const ready = !!fees[plan] && (!needsMember || !!lookup.selected)
+  const ownPayment = needsMember && lookup.selected?.id === user.id
+  const ready = !ownPayment && !!fees[plan] && (!needsMember || !!lookup.selected)
   const request = useRef(null)
   function choose(value) {
     reset()
@@ -265,6 +268,7 @@ export default function WalkInDesk() {
         {newMember && <label className="field-group">Full name
           <input name="name" required minLength={2} maxLength={120} disabled={busy} autoComplete="off" onChange={reset} />
         </label>}
+        {ownPayment && <p role="alert">Ask another cashier to record your payment or use My membership for a bank transfer.</p>}
         {needsMember && <PhoneLookup lookup={lookup} value={phone} disabled={busy}
           onChange={value => { reset(); setPhone(value) }} />}
         {newMember && <label className="field-group">WhatsApp number

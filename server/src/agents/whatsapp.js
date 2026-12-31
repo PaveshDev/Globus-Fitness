@@ -1,3 +1,4 @@
+import { hasMembership } from '../services/memberAccess.js'
 import { baileysPayload, sendText, retrieveMedia } from './providers/baileysProvider.js'
 import { connection } from './providers/baileysConnection.js'
 import { randomUUID } from 'node:crypto'
@@ -141,8 +142,8 @@ export async function ingest(tx, event) {
         const phone = dialog ? recipient : normalizePhone(message.from)
         if (!phone || !message.id || (cfg.WHATSAPP_MODE === 'test' && !recipients.includes(phone))) continue
         // Leave non-member conversations entirely in the gym's WhatsApp inbox.
-        const user = await tx.user.findUnique({ where: { phone }, select: { id: true, createdAt: true, role: true } })
-        if (user?.role !== 'MEMBER') continue
+        const user = await tx.user.findUnique({ where: { phone }, select: { id: true, createdAt: true, role: true, staffMemberSince: true } })
+        if (!hasMembership(user)) continue
         const id = hash(message.id)
         const timestamp = Number(message.timestamp) * 1000
         if (
@@ -175,7 +176,7 @@ export async function ingest(tx, event) {
           .slice(0, 600)
           .trim()
         const media = message.image?.id || message.document?.id
-        if (timestamp + 1000 < +user.createdAt) continue
+        if (timestamp + 1000 < +(user.staffMemberSince ?? user.createdAt)) continue
         const where = account(user.id)
         const stop = /^(stop|unsubscribe|නවත්වන්න|நிறுத்து)$/i.test(text)
         const member = await profile(tx, user.id)

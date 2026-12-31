@@ -7,7 +7,7 @@ export default function PhoneLookup({ lookup, value, onChange, disabled, staff =
     <div aria-live="polite">
       {pending ? 'Looking up number…' : error ? <span className="form-status error">{error}</span>
         : selected ? <div className="matched-person"><strong>{selected.name}</strong> · +{selected.phone}
-          {selected.role && selected.role !== 'MEMBER' && <p>Already a {selected.role === 'ADMIN' ? 'club administrator' : 'walk-in staff member'}.</p>}
+          {selected.role && selected.role !== 'MEMBER' && <p>Already a {selected.role === 'ADMIN' ? 'club administrator' : selected.staffMemberSince ? 'walk-in staff member with a gym membership' : 'walk-in staff member'}.</p>}
         </div>
         : complete ? creating ? 'Number available for staff registration.' : 'No member found for this number.'
         : creating ? 'Enter a new WhatsApp number. No membership or admission fee is required.'
