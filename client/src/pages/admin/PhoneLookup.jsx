@@ -1,4 +1,4 @@
-export default function PhoneLookup({ lookup, value, onChange, disabled, staff = false }) {
+export default function PhoneLookup({ lookup, value, onChange, disabled, staff = false, creating = false }) {
   const { selected, matches, pending, complete, error } = lookup
   return <div className="field-group phone-search">
     <label htmlFor={staff ? 'staff-phone' : 'payment-phone'}>{staff ? 'Staff WhatsApp number' : 'Registered phone number'}</label>
@@ -9,7 +9,8 @@ export default function PhoneLookup({ lookup, value, onChange, disabled, staff =
         : selected ? <div className="matched-person"><strong>{selected.name}</strong> · +{selected.phone}
           {selected.role && selected.role !== 'MEMBER' && <p>Already a {selected.role === 'ADMIN' ? 'club administrator' : 'walk-in staff member'}.</p>}
         </div>
-        : complete ? staff ? 'No account found. Register new staff below.' : 'No member found for this number.'
+        : complete ? creating ? 'Number available for staff registration.' : 'No member found for this number.'
+        : creating ? 'Enter a new WhatsApp number. No membership or admission fee is required.'
         : matches?.length ? <div className="phone-results" role="group" aria-label="Matching accounts">
           {matches.map(person => <button type="button" disabled={disabled} key={person.id}
             onClick={() => onChange('0' + person.phone.slice(2))}>
