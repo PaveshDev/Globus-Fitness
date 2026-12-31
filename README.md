@@ -66,6 +66,12 @@ For a bank transfer, compare the original receipt, payer and amount with the clu
 - [server/prisma](server/prisma) contains the Prisma 7 PostgreSQL schema, migrations and seeds.
 - [server/test](server/test) contains unit and integration tests. [client/public](client/public) contains the standalone walkthrough.
 
+### Receipt file retention
+
+The background worker schedules one cleanup per Sri Lanka calendar day for the configured payment environment. The supervisor and receipt agent must be running. In April, for example, it keeps files uploaded in March and April. For earlier uploads it permanently clears the original image or PDF and download link only after approval or rejection. Pending reviews and chargebacks are excluded. An old upload reviewed today can expire on the next run.
+
+Payment records, extracted details, bank references, review decisions and duplicate detection hashes remain. This rule is independent of the unpaid registration cleanup switch. It does not delete WhatsApp messages or external copies.
+
 ### WhatsApp voice notes
 
 The Baileys worker accepts regular direct WhatsApp voice notes from opted-in members. Administrators can pause **WhatsApp voice notes** independently under **AI agents**. Voice notes must be Ogg Opus, up to 60 seconds and 2 MiB. View-once notes, groups and audio attachments are ignored. The app sends the recording to Groq Whisper Large V3 Turbo for transcription when Groq and privacy review are enabled. Inform members about external processing and ask them to keep passwords and verification codes out of recordings.

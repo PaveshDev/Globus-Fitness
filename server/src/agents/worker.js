@@ -11,6 +11,7 @@ import { cfg, sandbox, baileys } from './config.js'
 import { dispatch, incoming } from './concierge.js'
 import { onboard, inviteMember, checkGroupAccess } from './groupOnboarding.js'
 import { extract } from './receipts.js'
+import { expireReceiptFiles, receiptDay } from './receiptRetention.js'
 
 export const localDay = (date) => Math.floor((+date + 19800000) / day)
 export function dueForRenewal(expiry, now) {
@@ -18,7 +19,7 @@ export function dueForRenewal(expiry, now) {
 }
 export async function sweep(agent, now = new Date()) {
   const before = (n) => new Date(+now - n * day)
-  // Preserve every submitted receipt, even after rejection or a failed extraction.
+  // Accounts with submitted receipts are excluded from unpaid registration cleanup.
   const unpaidAttempt = {
     sandbox, planId: 'admission', status: { in: ['FAILED', 'CANCELLED'] }, receipt: null,
   }
@@ -108,6 +109,7 @@ export async function schedule(now = new Date()) {
     create: { agent: 0, heartbeat: now },
     update: { heartbeat: now },
   })
+  await enqueue(db, 3, 'receipt-retention', receiptDay(now), null)
   // Check the deadline on each worker heartbeat without accumulating minute jobs.
   const cleanup = cleanupEnabled()
   const admissionPaused = await db.agentControl.count({ where: { paused: true, agent: { in: [0, 2] } } })
@@ -157,6 +159,9 @@ export async function schedule(now = new Date()) {
 }
 async function run(job) {
   switch (job.kind) {
+    case 'receipt-retention':
+      await expireReceiptFiles()
+      break
     case 'sweep':
       return sweep(job.agent)
     case 'incoming':
